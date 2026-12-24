@@ -358,8 +358,6 @@ impl App {
             widgets: self.config.dock_widgets(),
             weather_compact: self.config.weather_compact,
             tiles: self.icon_tiles(),
-            explorer_icon: self.config.explorer_icon,
-            start_icon: self.config.start_icon,
             entries: self.entries_on_display(monitor.screen),
         };
         if self.stage.as_ref().is_some_and(|stage| stage.key == key) {
@@ -579,7 +577,6 @@ impl App {
                 theme,
                 scale,
                 frame: window_frame,
-                shimmer_enabled: self.config.dock_shimmer,
                 remove_label: self.remove_label.as_ref(),
             },
         )?;
@@ -696,9 +693,7 @@ impl App {
         // Last: reserving space is a synchronous call to Explorer (40-60 ms
         // measured), and the dock is already on screen meanwhile.
         let automatic = self.config.hides_automatically();
-        if self.edge_free
-            && let Some(appbar) = &mut self.appbar
-        {
+        if let Some(appbar) = &mut self.appbar {
             // Auto-hide reserves zero height. Moving the dock must never
             // change the destination monitor's work area.
             let reservation = if automatic {

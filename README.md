@@ -7,7 +7,7 @@
   Muelle replaces the Windows taskbar with a customizable dock and an optional
   macOS-style menu bar.
 
-  **English** · [Español](README.es.md) · [Français](README.fr.md) · [فارسی](README.fa.md) · [Deutsch](README.de.md)
+  **English** · [Español](README.es.md) · [Français](README.fr.md) · [فارسی](README.fa.md)
 
 </div>
 
@@ -59,7 +59,11 @@
   Windows Search available:
   apps, Windows settings, files by name and by content (through the Windows
   Search index), a calculator, web and keyword searches, and offline
-  definitions. Chips, or Ctrl+1 to Ctrl+4, narrow the results to one category.
+  definitions. Its `+` button opens a folder of images for batch renaming;
+  thumbnails open in the default image viewer, Ctrl+Space previews the
+  selected image, Ctrl+Enter reveals it in Explorer, and `×` exits batch mode.
+  Mouse-wheel scrolling does not change the image selection. Chips, or Ctrl+1
+  to Ctrl+4, narrow the results to one category.
   It follows the dock's theme and language; configure it, or turn
   it off, in Settings → Search. Definitions are English only and need the
   [WordNet 3.1](https://wordnet.princeton.edu/) dictionary: from a copy of
@@ -93,11 +97,9 @@
   Claude uses its Code sign-in, with a local Desktop fallback when account and
   organization can be verified and its saved quota is at most 20 minutes old.
   A web-only sign-in is not read.
-- A shelf on the island: drop files on the menu bar to keep a copy, then drag
-  them into any app. Up to 512 MB per file; it empties when Muelle quits.
 - Separate Settings app with live changes and a configurable Genie animation.
-  Thirteen languages: English, Spanish, French, German, Simplified Chinese, Hindi,
-  Arabic, Bengali, Portuguese, Russian, Korean, Persian and Turkish. Pick a language or follow Windows automatically.
+  Nine languages: English, Spanish, French, Simplified Chinese, Hindi, Arabic,
+  Bengali, Portuguese and Russian. Pick a language or follow Windows automatically.
 
 The Genie effect is **on by default** and can be turned off in Settings → Windows.
 While enabled, Muelle temporarily disables Windows window transitions for

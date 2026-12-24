@@ -1,4 +1,5 @@
 pub mod accessories;
+pub mod admin_terminal;
 pub mod app_badges;
 pub mod appbar;
 pub mod audio_devices;

@@ -13,9 +13,6 @@
     "externalBin": [
       "binaries/muelle"
     ],
-    "resources": {
-      "binaries/muelle_hook.dll": "muelle_hook.dll"
-    },
     "windows": {
       "nsis": {
         "template": "installer/installer.nsi",

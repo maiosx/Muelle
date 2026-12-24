@@ -108,8 +108,7 @@ pub(super) fn available_panel(
         Island::Music => music,
         Island::Usage => usage,
         Island::Volume => volume,
-        // Drawn only while the shelf is on; otherwise the bar closes it.
-        Island::Notice | Island::Shelf => true,
+        Island::Notice => true,
     })
 }
 
@@ -720,10 +719,21 @@ pub(super) fn draw_bubble_usage(
 }
 
 pub(super) fn track_title(track: &Track) -> &str {
-    if track.title.trim().is_empty() {
+    if track.title.trim().is_empty() && !track.playing {
+        strings::text().media_not_playing
+    } else if track.title.trim().is_empty() {
         strings::text().media_title
     } else {
         &track.title
+    }
+}
+
+/// What the closed island says: the song only while it is playing.
+pub(super) fn bar_title(track: &Track) -> &str {
+    if track.playing {
+        track_title(track)
+    } else {
+        strings::text().media_not_playing
     }
 }
 
@@ -751,7 +761,7 @@ pub(super) fn prepare_notch_music_width(
     // left curve inset so the visualizer / title never clips into the right ear.
     let right_pad = if has_usage { px(12.0) } else { px(22.0) };
     let max_text = (px(214.0) - left_pad - side - text_gap - viz_room - right_pad).max(px(18.0));
-    let label = gfx.text_brush_fitted(track_title(track), look.scale, 11.5, true, ink, max_text)?;
+    let label = gfx.text_brush_fitted(bar_title(track), look.scale, 11.5, true, ink, max_text)?;
     Ok(
         (left_pad + side + text_gap + label.width + viz_room + right_pad)
             .clamp(px(100.0), px(214.0))
@@ -842,7 +852,7 @@ pub(super) fn draw_compact_player(
     }
     if show_title {
         let label = gfx.text_brush_fitted(
-            track_title(track),
+            bar_title(track),
             geometry.scale,
             11.5,
             true,
@@ -892,7 +902,7 @@ pub(super) fn prepare_bubble_music(gfx: &Gfx, look: &Look, track: &Track) -> Res
     let max_text =
         (px(BUBBLE_MUSIC_WIDTH) - left_pad - artwork_size - gap - visualizer_room - right_pad)
             .max(px(18.0));
-    let label = gfx.text_brush_fitted(track_title(track), look.scale, 11.5, true, ink, max_text)?;
+    let label = gfx.text_brush_fitted(bar_title(track), look.scale, 11.5, true, ink, max_text)?;
     let width = (left_pad + artwork_size + gap + label.width + visualizer_room + right_pad)
         .min(px(BUBBLE_MUSIC_WIDTH))
         .ceil();
@@ -967,7 +977,7 @@ pub(super) fn draw_bubble_player(
             &prepared.label
         } else {
             fitted = gfx.text_brush_fitted(
-                track_title(track),
+                bar_title(track),
                 geometry.scale,
                 11.5,
                 true,

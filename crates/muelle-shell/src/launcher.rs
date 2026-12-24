@@ -1,10 +1,8 @@
 mod flyouts;
-mod overflow;
 mod panels;
 pub use panels::{Origin, Side, StartAnchor, follow_panel};
 
 use std::{
-    borrow::Cow,
     sync::{
         Mutex, OnceLock,
         atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU64, Ordering},
@@ -27,10 +25,9 @@ use windows::{
         UI::{
             HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::{
-                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-                KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D,
-                VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_N, VK_R, VK_RWIN, VK_S, VK_SPACE,
-                VK_TAB, VK_V, VK_W,
+                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
+                SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D, VK_ESCAPE, VK_LCONTROL, VK_LMENU,
+                VK_LWIN, VK_N, VK_S, VK_SPACE, VK_TAB, VK_V, VK_W,
             },
             Shell::{
                 Common::ITEMIDLIST, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
@@ -149,17 +146,15 @@ fn shell_execute_from(
     unsafe {
         let _ = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
     }
-    let target = canonical_program_path(
-        profile
-            .as_ref()
-            .map_or(id, |profile| profile.executable.as_str()),
-    );
-    let file = HSTRING::from(target.as_ref());
+    let target = profile
+        .as_ref()
+        .map_or(id, |profile| profile.executable.as_str());
+    let file = HSTRING::from(target);
     let arguments = profile_arguments
         .as_deref()
         .or(arguments)
         .map(HSTRING::from);
-    let directory = start_folder(target.as_ref());
+    let directory = start_folder(target);
     let mut request = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         hwnd: owner,
@@ -183,70 +178,6 @@ fn shell_execute_from(
         id: id.to_owned(),
         code: error.code().0 as isize,
     })
-}
-
-/// Restores the on-disk casing of an absolute executable path without
-/// following symlinks, junctions, or execution aliases.
-///
-/// Dock IDs are lowercased for deduplication (`tracker::normalize_id`).
-/// Windows passes `lpFile`'s casing through to `GetModuleFileNameW`, so apps
-/// that hash their own executable path case-sensitively (e.g. Telegram
-/// Desktop's single-instance socket and AppUserModelID, issue #300) treat a
-/// lowercased launch as a separate instance.
-#[must_use]
-pub(crate) fn canonical_program_path(program: &str) -> Cow<'_, str> {
-    if !crate::tracker::is_program(program) {
-        return Cow::Borrowed(program);
-    }
-    resolve_disk_casing(program).map_or(Cow::Borrowed(program), Cow::Owned)
-}
-
-fn resolve_disk_casing(path: &str) -> Option<String> {
-    use std::path::{Component, Path, Prefix};
-    use windows::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW};
-
-    let mut resolved = String::with_capacity(path.len());
-    let mut components = Path::new(path).components();
-    match components.next()? {
-        Component::Prefix(prefix) => match prefix.kind() {
-            Prefix::Disk(drive) => {
-                resolved.push((drive as char).to_ascii_uppercase());
-                resolved.push(':');
-            }
-            _ => return None,
-        },
-        _ => return None,
-    }
-    match components.next()? {
-        Component::RootDir => resolved.push('\\'),
-        _ => return None,
-    }
-    for component in components {
-        let Component::Normal(segment) = component else {
-            return None;
-        };
-        if !resolved.ends_with('\\') {
-            resolved.push('\\');
-        }
-        let segment = segment.to_str()?;
-        let keep = resolved.len();
-        resolved.push_str(segment);
-        let query = HSTRING::from(&resolved);
-        let mut data = WIN32_FIND_DATAW::default();
-        // SAFETY: `query` lives for the call and `handle` is closed below.
-        let handle = unsafe { FindFirstFileW(PCWSTR(query.as_ptr()), &mut data) }.ok()?;
-        // SAFETY: `handle` was just returned by `FindFirstFileW`.
-        let _ = unsafe { FindClose(handle) };
-        let len = data
-            .cFileName
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(data.cFileName.len());
-        let name = String::from_utf16(&data.cFileName[..len]).ok()?;
-        resolved.truncate(keep);
-        resolved.push_str(&name);
-    }
-    Some(resolved)
 }
 
 /// The folder a program starts in when Muelle opens it: its own, as the
@@ -356,18 +287,6 @@ const fn should_leave_elevated_foreground(self_elevated: bool, foreground_elevat
     !self_elevated && foreground_elevated
 }
 
-const fn key_flags(vk: VIRTUAL_KEY, keyup: bool) -> KEYBD_EVENT_FLAGS {
-    let mut flags = if keyup {
-        KEYEVENTF_KEYUP
-    } else {
-        KEYBD_EVENT_FLAGS(0)
-    };
-    if vk.0 == VK_LWIN.0 || vk.0 == VK_RWIN.0 {
-        flags.0 |= KEYEVENTF_EXTENDEDKEY.0;
-    }
-    flags
-}
-
 /// Sends `keys` down in order and releases them in reverse order to whichever
 /// window currently holds keyboard focus, without changing focus.
 ///
@@ -377,20 +296,20 @@ const fn key_flags(vk: VIRTUAL_KEY, keyup: bool) -> KEYBD_EVENT_FLAGS {
 /// whenever Explorer runs elevated (built-in Administrator, UAC off, LTSC;
 /// issue #228).
 fn send_keys(keys: &[VIRTUAL_KEY]) {
-    let key = |vk: VIRTUAL_KEY, keyup: bool| INPUT {
+    let key = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: vk,
-                dwFlags: key_flags(vk, keyup),
+                dwFlags: flags,
                 ..Default::default()
             },
         },
     };
     let inputs: Vec<INPUT> = keys
         .iter()
-        .map(|&vk| key(vk, false))
-        .chain(keys.iter().rev().map(|&vk| key(vk, true)))
+        .map(|&vk| key(vk, KEYBD_EVENT_FLAGS(0)))
+        .chain(keys.iter().rev().map(|&vk| key(vk, KEYEVENTF_KEYUP)))
         .collect();
     // SAFETY: The array lives for the duration of the call.
     unsafe {
@@ -446,14 +365,8 @@ pub fn start_hidden(window: HWND) {
     panels::start_hidden(window);
 }
 
-/// A window was hidden (`EVENT_OBJECT_CLOAKED`): Search's host goes back
-/// to where Windows keeps it, if Start moved it to another display.
-pub fn search_hidden(window: HWND) {
-    panels::search_hidden(window);
-}
-
-/// Puts the hosts of Start and Search back where Windows keeps them, when the
-/// dock starts or exits.
+/// Puts Start's host back where Windows keeps it, when the dock starts or
+/// exits.
 pub fn restore_start_menu() {
     panels::restore_start();
 }
@@ -591,11 +504,6 @@ pub fn show_desktop() {
     tap(&[VK_LWIN, VK_D]);
 }
 
-/// Opens the Windows Run dialog (Win+R).
-pub fn open_run() {
-    tap(&[VK_LWIN, VK_R]);
-}
-
 /// Minimum settle time after Win+B before sending Space so the taskbar's
 /// notification area has keyboard focus even if the taskbar was already
 /// foreground before the click.
@@ -665,7 +573,9 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         // The press itself already dismissed it.
         return;
     }
-    // Publish the new anchor before opening can generate show/location events.
+    // Win+B gives the hidden taskbar the focus on purpose: the dock must
+    // leave it there until Space has opened the flyout.
+    // Publish the new anchor before Win+B can generate show/location events.
     let generation = OPENING_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     HELD_FLYOUT.store(0, Ordering::Relaxed);
     clear_overflow_origin();
@@ -673,83 +583,55 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
     CLOSING_FLYOUT.store(false, Ordering::Relaxed);
     FLYOUT_FOCUSED.store(false, Ordering::Relaxed);
     OPENING_HIDDEN_ICONS.store(true, Ordering::Release);
-    // The rest runs on its own short-lived thread so the dock never blocks on
-    // UIA or sleeps on the UI thread.
+    tap(&[VK_LWIN, VK_B]);
+    let pressed = Instant::now();
+    // The rest waits on its own short-lived thread so the dock never sleeps.
     std::thread::spawn(move || {
         let is_current = || OPENING_GENERATION.load(Ordering::Acquire) == generation;
-        let uia = overflow::UiaSession::new();
-        // Prefer invoking the taskbar chevron directly via UI Automation: no
-        // simulated Win+B / Space keys, so a cold Windows 11 XAML taskbar whose
-        // initial focus is StartButton can never open the Start menu (#273).
-        let invoked_via_uia = uia
-            .as_ref()
-            .is_some_and(overflow::UiaSession::invoke_chevron);
-        let space_sent = if invoked_via_uia {
-            Instant::now()
-        } else {
+        // Space goes only to the taskbar: in any other window it would press
+        // whatever has the focus there.
+        let taskbar = loop {
             if !is_current() {
                 return;
             }
-            // Fallback when UIA cannot find the chevron: Win+B + Space,
-            // guarded so Space is never sent while StartButton holds focus.
-            tap(&[VK_LWIN, VK_B]);
-            let pressed = Instant::now();
-            let taskbar = loop {
-                if !is_current() {
-                    return;
-                }
-                // SAFETY: Read-only lookup of the foreground window.
-                let front = unsafe { GetForegroundWindow() };
-                if crate::taskbar::is_taskbar(front) {
-                    break front;
-                }
-                if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
-                    if is_current() {
-                        OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
-                    }
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            };
-            // Let the taskbar thread finish processing Win+B's focus transition.
-            // SAFETY: Bounded ping on a live window handle; no pointers cross processes.
-            unsafe {
-                let _ = SendMessageTimeoutW(
-                    taskbar,
-                    WM_NULL,
-                    WPARAM(0),
-                    LPARAM(0),
-                    SMTO_ABORTIFHUNG,
-                    100,
-                    None,
-                );
+            // SAFETY: Read-only lookup of the foreground window.
+            let front = unsafe { GetForegroundWindow() };
+            if crate::taskbar::is_taskbar(front) {
+                break front;
             }
-            std::thread::sleep(HIDDEN_ICONS_SETTLE.saturating_sub(pressed.elapsed()));
-            loop {
-                if !is_current() {
-                    return;
+            if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
+                if is_current() {
+                    OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
                 }
-                let focus = uia.as_ref().map_or(
-                    overflow::FocusCheck::Unknown,
-                    overflow::UiaSession::focus_check,
-                );
-                if focus != overflow::FocusCheck::UnsafeTaskbarControl {
-                    break;
-                }
-                if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
-                    if is_current() {
-                        OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
-                    }
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(15));
+                return;
             }
-            // Send Space directly to the focused taskbar without stealing focus to
-            // the dock (which would break elevated Explorer / LTSC / UAC-off).
-            send_keys(&[VK_SPACE]);
-            Instant::now()
+            std::thread::sleep(Duration::from_millis(5));
         };
-        let mut retried_space = invoked_via_uia;
+        // Let the taskbar thread finish processing Win+B's focus transition
+        // without waiting a fixed quarter-second when Explorer already answered.
+        // SAFETY: Bounded ping on a live window handle; no pointers cross processes.
+        unsafe {
+            let _ = SendMessageTimeoutW(
+                taskbar,
+                WM_NULL,
+                WPARAM(0),
+                LPARAM(0),
+                SMTO_ABORTIFHUNG,
+                100,
+                None,
+            );
+        }
+        std::thread::sleep(HIDDEN_ICONS_SETTLE.saturating_sub(pressed.elapsed()));
+        if !is_current() {
+            return;
+        }
+        // The show event identifies the actual instance. A retained, hidden
+        // panel from another display must not take ownership of the veil.
+        // Send Space directly to the focused taskbar without stealing focus to
+        // the dock (which would break elevated Explorer / LTSC / UAC-off).
+        send_keys(&[VK_SPACE]);
+        let space_sent = Instant::now();
+        let mut retried_space = false;
         let (veil_duration, fade_duration) =
             hidden_icons_timings(crate::system::animations_enabled());
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
@@ -780,11 +662,7 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
                 CLOSING_FLYOUT.load(Ordering::Relaxed),
                 space_sent.elapsed(),
                 // SAFETY: Read-only foreground check so Space never reaches another app.
-                crate::taskbar::is_taskbar(unsafe { GetForegroundWindow() })
-                    && uia.as_ref().map_or(
-                        overflow::FocusCheck::Unknown,
-                        overflow::UiaSession::focus_check,
-                    ) != overflow::FocusCheck::UnsafeTaskbarControl,
+                crate::taskbar::is_taskbar(unsafe { GetForegroundWindow() }),
             ) {
                 retried_space = true;
                 send_keys(&[VK_SPACE]);
@@ -2609,50 +2487,5 @@ mod tests {
             tooltip_action(low_tooltip, tall_flyout, screen, 6),
             TooltipAction::Hide
         );
-    }
-
-    #[test]
-    fn canonical_program_path_restores_disk_casing_without_touching_non_programs() {
-        let temp = std::env::temp_dir().join(format!("muelle-case-test-{}", std::process::id()));
-        let nested = temp.join("Telegram Desktop");
-        let exe = nested.join("Telegram.exe");
-        let _ = std::fs::remove_dir_all(&temp);
-        assert!(std::fs::create_dir_all(&nested).is_ok());
-        assert!(std::fs::write(&exe, b"").is_ok());
-
-        let lower = exe.to_string_lossy().to_lowercase();
-        let resolved = canonical_program_path(&lower);
-        assert!(resolved.ends_with(r"\Telegram Desktop\Telegram.exe"));
-        assert!(
-            resolved
-                .chars()
-                .next()
-                .is_some_and(|ch| ch.is_ascii_uppercase())
-        );
-
-        // Non-programs and missing paths are returned unchanged.
-        let url = "https://example.com/App.exe";
-        assert_eq!(
-            canonical_program_path("ms-settings:display"),
-            "ms-settings:display"
-        );
-        assert_eq!(canonical_program_path(url), url);
-        let missing = r"c:\muelle-missing-dir\app.exe";
-        assert_eq!(canonical_program_path(missing), missing);
-        assert_eq!(canonical_program_path("taskmgr.exe"), "taskmgr.exe");
-
-        let _ = std::fs::remove_dir_all(&temp);
-    }
-
-    #[test]
-    fn windows_key_strokes_carry_extended_key_flag() {
-        assert_eq!(key_flags(VK_LWIN, false), KEYEVENTF_EXTENDEDKEY);
-        assert_eq!(
-            key_flags(VK_LWIN, true),
-            KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY
-        );
-        assert_eq!(key_flags(VK_RWIN, false), KEYEVENTF_EXTENDEDKEY);
-        assert_eq!(key_flags(VK_B, false), KEYBD_EVENT_FLAGS(0));
-        assert_eq!(key_flags(VK_SPACE, true), KEYEVENTF_KEYUP);
     }
 }

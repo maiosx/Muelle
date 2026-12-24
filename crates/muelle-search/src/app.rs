@@ -33,7 +33,7 @@ use windows::Win32::UI::HiDpi::{
 use windows::Win32::UI::Input::Ime::ISC_SHOWUICOMPOSITIONWINDOW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LBUTTON, VK_NEXT, VK_OEM_COMMA,
-    VK_PRIOR, VK_RETURN, VK_SHIFT, VK_TAB, VK_UP,
+    VK_PRIOR, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow,
@@ -50,6 +50,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Error, Result, w};
 
+use crate::batch;
 use crate::contents;
 use crate::dictionary::{self, Definition, Dictionary};
 use crate::history::History;
@@ -173,6 +174,7 @@ enum Action {
     RunAsAdmin(String),
     Uninstall(Removal),
     OpenSettings,
+    PickBatchFolder,
 }
 
 struct App {
@@ -191,12 +193,19 @@ struct App {
     field: TextField,
     rows: Vec<Row>,
     selected: usize,
+    /// Image paths currently shown in the batch renamer.
+    batch_images: Option<Vec<PathBuf>>,
+    /// First image in the visible window of a large batch.
+    batch_offset: usize,
+    batch_status: Option<String>,
     /// The category the results are narrowed to.
     only: Option<Kind>,
     /// Set while the window is the full-screen launcher.
     launch: Option<Launch>,
     /// Set while the launcher is fading out.
     leaving: bool,
+    /// Set while the batch folder dialog is open.
+    picking: bool,
     /// How many more times to put the dock above the launcher.
     raises: u32,
     /// Where the left button is being held, and whether that has already
@@ -408,9 +417,13 @@ fn install(window: HWND, config: Config, config_path: PathBuf, dock: u32) -> Res
         field: TextField::default(),
         rows: Vec::new(),
         selected: 0,
+        batch_images: None,
+        batch_offset: 0,
+        batch_status: None,
         only: None,
         launch: None,
         leaving: false,
+        picking: false,
         raises: 0,
         press: None,
         held: false,
@@ -800,6 +813,17 @@ impl App {
     /// Searches again after the text changes.
     fn run_search(&mut self) {
         self.search_dirty = false;
+        if self.launch.is_none()
+            && let Some(images) = &self.batch_images
+        {
+            self.selected = self.selected.min(images.len().saturating_sub(1));
+            self.batch_offset = self
+                .selected
+                .saturating_sub(self.max_rows / 2)
+                .min(images.len().saturating_sub(self.max_rows));
+            self.fill_batch_rows();
+            return;
+        }
         let text = self.field.text();
         let query = Query::parse(&text);
         // A category lasts only as long as the search it narrows.
@@ -813,6 +837,60 @@ impl App {
         self.search_contents(query.content_search(self.config.show_contents));
         self.compose();
         self.selected = 0;
+    }
+
+    /// Builds the rows for the visible window of the batch.
+    fn fill_batch_rows(&mut self) {
+        let Some(images) = &self.batch_images else {
+            return;
+        };
+        self.rows = images
+            .iter()
+            .skip(self.batch_offset)
+            .take(self.max_rows)
+            .filter_map(|path| {
+                let name = path.file_name()?.to_string_lossy().into_owned();
+                Some(Row {
+                    section: "Batch Rename",
+                    entry: search::Entry::new(
+                        Kind::File,
+                        name,
+                        path.to_string_lossy().into_owned(),
+                    ),
+                    badge: None,
+                })
+            })
+            .collect();
+        if self.icons_requested.len() > ICON_CACHE_LIMIT {
+            self.icons_requested.clear();
+            self.renderer.clear_icons();
+        }
+        for row in &self.rows {
+            if self.icons_requested.insert(row.entry.target.clone()) {
+                let _ = self.icon_requests.send(row.entry.target.clone());
+            }
+        }
+    }
+
+    /// Scrolls the batch list by whole wheel notches, leaving the selection
+    /// and the name being typed alone.
+    fn batch_wheel(&mut self, onward: i32) -> Action {
+        self.ensure_search_current();
+        // Touchpads send fractions of a notch, which add up.
+        self.wheel += onward;
+        let notches = self.wheel / 120;
+        self.wheel %= 120;
+        let count = self.batch_images.as_ref().map_or(0, Vec::len);
+        let offset = self
+            .batch_offset
+            .saturating_add_signed(notches as isize)
+            .min(count.saturating_sub(self.max_rows));
+        if offset == self.batch_offset {
+            return Action::None;
+        }
+        self.batch_offset = offset;
+        self.fill_batch_rows();
+        Action::Redraw
     }
 
     fn sync_definition_panel(&mut self, want_panel: bool) {
@@ -979,7 +1057,9 @@ impl App {
         }
         self.only = None;
         self.launch = None;
-        if self.config.keep_query && !launcher {
+        if self.batch_images.is_some() && !launcher {
+            self.select_batch_image(self.selected);
+        } else if self.config.keep_query && !launcher {
             self.field.select_all();
         } else {
             self.field.clear();
@@ -1060,12 +1140,72 @@ impl App {
     }
 
     fn layout(&self) -> Layout {
-        let chips = !self.chips().is_empty();
+        let chips = !self.chips().is_empty() || self.batch_images.is_some();
         Layout::new(&self.rows, self.panel_height(), chips, &self.look)
+    }
+
+    fn select_batch_image(&mut self, index: usize) {
+        let Some(images) = &self.batch_images else {
+            return;
+        };
+        if images.is_empty() {
+            self.selected = 0;
+            self.field.clear();
+            return;
+        }
+        self.selected = index.min(images.len() - 1);
+        let stem = images[self.selected]
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy();
+        self.field.clear();
+        self.field.insert(&stem);
+        self.search_dirty = true;
+        self.run_search();
+    }
+
+    fn cancel_batch(&mut self) -> Action {
+        self.batch_images = None;
+        self.batch_status = None;
+        self.batch_offset = 0;
+        self.selected = 0;
+        self.only = None;
+        self.field.clear();
+        self.search_dirty = true;
+        self.ensure_search_current();
+        Action::Refresh
+    }
+
+    fn rename_batch_image(&mut self) -> Action {
+        let Some(path) = self
+            .batch_images
+            .as_ref()
+            .and_then(|images| images.get(self.selected))
+            .cloned()
+        else {
+            return Action::None;
+        };
+        match batch::rename_image(&path, &self.field.text()) {
+            Ok(renamed) => {
+                if let Some(images) = &mut self.batch_images {
+                    images[self.selected] = renamed;
+                }
+                self.batch_status = None;
+                self.select_batch_image(self.selected.saturating_add(1));
+                Action::Refresh
+            }
+            Err(error) => {
+                self.batch_status = Some(format!("Rename failed: {error}"));
+                Action::Redraw
+            }
+        }
     }
 
     /// The category chips, which ordinary searches have.
     fn chips(&self) -> Vec<(Kind, &'static str)> {
+        if self.batch_images.is_some() && self.launch.is_none() {
+            return Vec::new();
+        }
         match Query::parse(&self.field.text()) {
             Query::General(_) => search::categories(&self.config, self.strings),
             _ => Vec::new(),
@@ -1082,6 +1222,9 @@ impl App {
     }
 
     fn scroll(&mut self, distance: f32) -> Action {
+        if self.batch_images.is_some() && self.launch.is_none() {
+            return Action::None;
+        }
         self.ensure_search_current();
         let limit = (self.renderer.definition_height() - self.panel_height()).max(0.0);
         self.panel_scroll = (self.panel_scroll + distance).clamp(0.0, limit);
@@ -1108,6 +1251,11 @@ impl App {
         }
         let panel_height = self.panel_height();
         let chips = self.chips();
+        let batch_mode = self.batch_images.is_some() && self.launch.is_none();
+        let batch_hint = self
+            .batch_status
+            .as_deref()
+            .unwrap_or("↑↓ select  ·  Enter rename  ·  Ctrl+Space preview  ·  Ctrl+Enter Explorer");
         let view = View {
             hidden: &self.hidden,
             strings: self.strings,
@@ -1118,11 +1266,20 @@ impl App {
             panel_scroll: self.panel_scroll,
             field: &self.field,
             rows: &self.rows,
-            selected: self.selected,
+            selected: if batch_mode {
+                // Highlight nothing while the selection is scrolled out of view.
+                self.selected
+                    .checked_sub(self.batch_offset)
+                    .unwrap_or(usize::MAX)
+            } else {
+                self.selected
+            },
             caret_visible: self.caret_visible,
             indexing: self.indexing,
             look: self.look,
             launch: self.launch.as_ref(),
+            batch_mode,
+            batch_hint: batch_mode.then_some(batch_hint),
         };
         self.renderer.paint(self.window, self.scale, &view);
     }
@@ -1196,6 +1353,9 @@ impl App {
     /// Called after any change to the text. Marks search dirty and lets Windows
     /// coalesce queued typing/backspace bursts before running one search + paint.
     fn edited(&mut self) -> Action {
+        if self.batch_images.is_some() {
+            self.batch_status = None;
+        }
         if let Some(launch) = &mut self.launch {
             launch.popup = None;
         }
@@ -1206,6 +1366,37 @@ impl App {
     fn key(&mut self, key: VIRTUAL_KEY) -> Action {
         let control = input::control_down();
         self.caret_visible = true;
+        if self.batch_images.is_some() && self.launch.is_none() {
+            return match key {
+                VK_ESCAPE => self.cancel_batch(),
+                VK_SPACE if control => self
+                    .batch_images
+                    .as_ref()
+                    .and_then(|images| images.get(self.selected))
+                    .map(|path| Action::Open(path.to_string_lossy().into_owned()))
+                    .unwrap_or(Action::None),
+                VK_RETURN if control => self
+                    .batch_images
+                    .as_ref()
+                    .and_then(|images| images.get(self.selected))
+                    .map(|path| Action::Reveal(path.to_string_lossy().into_owned()))
+                    .unwrap_or(Action::None),
+                VK_RETURN => self.rename_batch_image(),
+                VK_UP => {
+                    self.select_batch_image(self.selected.saturating_sub(1));
+                    Action::Redraw
+                }
+                VK_DOWN => {
+                    self.select_batch_image(self.selected.saturating_add(1));
+                    Action::Redraw
+                }
+                _ => match input::edit_key(&mut self.field, key, self.window) {
+                    Edit::Changed => self.edited(),
+                    Edit::Moved => Action::Redraw,
+                    Edit::Ignored => Action::None,
+                },
+            };
+        }
         // Ctrl+1 onwards picks a category, and Ctrl+0 shows everything.
         if control && let Some(number @ 0..=9) = key.0.checked_sub(u16::from(b'0')) {
             let chips = self.chips();
@@ -1305,6 +1496,11 @@ impl App {
             let (x, y) = self.point(lparam);
             return self.grid_moved(x, y);
         }
+        // Hovering must not select in the batch list: that moves the list and
+        // replaces the name being typed. Click, arrows and the wheel do it.
+        if self.batch_images.is_some() && self.launch.is_none() {
+            return Action::None;
+        }
         match self.row_under(lparam) {
             Some(row) if row != self.selected => {
                 self.selected = row;
@@ -1321,6 +1517,19 @@ impl App {
             return self.grid_clicked(x, y);
         }
         let (x, y) = self.point(lparam);
+        if self.launch.is_none()
+            && self.batch_images.is_some()
+            && (self.look.width - 96.0..=self.look.width - 58.0).contains(&x)
+            && (10.0..=46.0).contains(&y)
+        {
+            return self.cancel_batch();
+        }
+        if self.launch.is_none()
+            && (self.look.width - 52.0..=self.look.width - 14.0).contains(&x)
+            && (10.0..=46.0).contains(&y)
+        {
+            return Action::PickBatchFolder;
+        }
         if let Some(action) = self.popup_clicked(x, y) {
             return action;
         }
@@ -1334,6 +1543,18 @@ impl App {
         }
         match self.row_under(lparam) {
             Some(row) => {
+                if self.batch_images.is_some() && self.launch.is_none() {
+                    let target = self.rows[row].entry.target.clone();
+                    let offset = self.batch_offset;
+                    self.select_batch_image(row + offset);
+                    self.batch_offset = offset;
+                    self.fill_batch_rows();
+                    return if x < render::TEXT_LEFT {
+                        Action::Open(target)
+                    } else {
+                        Action::Redraw
+                    };
+                }
                 self.selected = row;
                 // Clicking a definition being read must not close the window.
                 if self.rows[row].entry.kind == Kind::FullDefinition {
@@ -1736,6 +1957,56 @@ fn perform(window: HWND, action: Action) {
             hide(window);
         }
         Action::OpenSettings => open_settings(window),
+        Action::PickBatchFolder => {
+            with_app(|app| app.picking = true);
+            let picked = muelle_shell::folder::pick(window.0 as isize, None);
+            with_app(|app| app.picking = false);
+            // Take the keyboard back, whether a folder was chosen or not.
+            // SAFETY: Showing and focusing our own window.
+            unsafe {
+                let _ = ShowWindow(window, SW_SHOW);
+                let _ = SetForegroundWindow(window);
+                let _ = SetFocus(Some(window));
+            }
+            if let Some(folder) = picked {
+                match batch::images_in(std::path::Path::new(&folder)) {
+                    Ok(images) => {
+                        if let Some(action) = with_app(|app| {
+                            app.icons_requested.clear();
+                            app.renderer.clear_icons();
+                            app.batch_images = Some(images);
+                            app.batch_status = app
+                                .batch_images
+                                .as_ref()
+                                .filter(|images| images.is_empty())
+                                .map(|_| "No supported images in this folder.".to_owned());
+                            app.selected = 0;
+                            app.select_batch_image(0);
+                            app.search_dirty = true;
+                            app.ensure_search_current();
+                            Action::Refresh
+                        }) {
+                            perform(window, action);
+                        }
+                    }
+                    Err(error) => {
+                        muelle_shell::log::line(&format!("batch rename: {error}"));
+                        if let Some(action) = with_app(|app| {
+                            app.batch_images = Some(Vec::new());
+                            app.selected = 0;
+                            app.batch_offset = 0;
+                            app.batch_status =
+                                Some(format!("Could not read the selected folder: {error}"));
+                            app.search_dirty = true;
+                            app.ensure_search_current();
+                            Action::Refresh
+                        }) {
+                            perform(window, action);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1825,6 +2096,8 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                     app.page_wheel(onward)
                 } else if sideways {
                     Action::None
+                } else if app.batch_images.is_some() && app.launch.is_none() {
+                    app.batch_wheel(onward)
                 } else {
                     app.scroll(onward as f32 / 120.0 * SCROLL_STEP)
                 }
@@ -1833,7 +2106,9 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         // Clicking anywhere else dismisses the window, unless turned off.
         WM_ACTIVATE if (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE => {
             // The launcher covers the screen, so it never stays behind.
-            if with_app(|app| app.config.close_on_blur || app.launch.is_some())? {
+            if with_app(|app| {
+                !app.picking && (app.config.close_on_blur || app.launch.is_some())
+            })? {
                 Action::Hide
             } else {
                 Action::None

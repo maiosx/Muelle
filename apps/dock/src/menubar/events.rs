@@ -265,7 +265,6 @@ impl MenuBar {
     pub fn click(&mut self, gfx: &Gfx, x: f32, y: f32) -> Result<()> {
         self.cancel_island_hover();
         self.cancel_panel_close();
-        self.shelf_press = None;
         if let Some(action) = self
             .island_hits
             .iter()
@@ -274,33 +273,6 @@ impl MenuBar {
         {
             match action {
                 IslandAction::Notice(button) => return self.press_notice(gfx, button),
-                // The shelf tells the primary bar of the change, which
-                // redraws itself and its copies.
-                IslandAction::ShelfRemove(id) => {
-                    crate::shelf::remove(id);
-                    return Ok(());
-                }
-                IslandAction::ShelfClear => {
-                    crate::shelf::clear();
-                    return self.dismiss_island(gfx);
-                }
-                IslandAction::ShelfItem(id) => {
-                    if let Some(path) = crate::shelf::path(id) {
-                        let origin = launcher::Origin {
-                            hwnd: self.hwnd.0 as isize,
-                            x: self.bounds.left + x as i32,
-                            y: self.bounds.top + y as i32,
-                        };
-                        if let Err(error) = launcher::open_from(&path.to_string_lossy(), origin) {
-                            muelle_shell::log::line(&format!(
-                                "estantería: abrir `{}`: {error}",
-                                path.display()
-                            ));
-                        }
-                        self.dismiss_island(gfx)?;
-                    }
-                    return Ok(());
-                }
                 IslandAction::Toggle(_) if self.holds_notice() => return Ok(()),
                 IslandAction::Toggle(island) => {
                     self.panel = toggle_panel(self.panel, island);
@@ -676,7 +648,6 @@ impl MenuBar {
                     look.panel = self.panel;
                     // And its own pressed button.
                     look.held = self.held;
-                    look.shelf_dropping = self.shelf_dropping;
                     self.apply_look(gfx, look)
                 }
                 None => Ok(()),
@@ -724,6 +695,11 @@ impl MenuBar {
                 .map_or([None, None, None], |monitor| {
                     accessory_readings(&monitor.snapshot())
                 }),
+            controllers: self
+                .controllers
+                .as_ref()
+                .map(super::controllers::Watcher::readings)
+                .unwrap_or_default(),
             monitor: self.monitor_lines(),
             language: strings::language(),
             screen: monitor.screen,
@@ -760,15 +736,10 @@ impl MenuBar {
             library_search: self.library_search.clone(),
             library_search_focused: self.library_search_focused,
             library_selected: self.library_selected,
+            command: self.command.clone(),
             held: self.held,
             picture: self.picture.as_ref().map(|(file, _)| file.clone()),
             unread_notifications: has_unread_toasts(self.notifications, self.notifications_seen),
-            shelf: if self.widgets.shelf {
-                crate::shelf::snapshot()
-            } else {
-                crate::shelf::Snapshot::default()
-            },
-            shelf_dropping: self.shelf_dropping,
         };
         self.apply_look(gfx, look)
     }
@@ -861,7 +832,7 @@ impl MenuBar {
         let reading = self.monitor_reading;
         let comma = matches!(
             strings::language(),
-            Language::Es | Language::Fr | Language::De | Language::Pt | Language::Ru | Language::Tr
+            Language::Es | Language::Fr | Language::Pt | Language::Ru
         );
         let share = |label: &str, value: Option<u8>| {
             value.map_or_else(|| format!("{label} —"), |value| format!("{label} {value}%"))
@@ -923,7 +894,12 @@ impl MenuBar {
     /// tracks for at most `TRACK_GAP`.
     fn current_track(&mut self) -> Option<Track> {
         let track = self.media.as_ref().and_then(media::Watch::snapshot);
-        let last = self.look.as_ref().and_then(|look| look.track.clone());
+        // The empty stand-in below is not a song to hold on to.
+        let last = self
+            .look
+            .as_ref()
+            .and_then(|look| look.track.clone())
+            .filter(|last| *last != Track::default());
         if track.is_none()
             && self.media.is_some()
             && let Some(last) = last
@@ -949,7 +925,8 @@ impl MenuBar {
                 let _ = KillTimer(Some(self.hwnd), TRACK_GAP_TIMER);
             }
         }
-        track
+        // With no player at all the island stays, and reads "Not Playing".
+        track.or_else(|| self.media.is_some().then(Track::default))
     }
 
     pub(super) fn apply_look(&mut self, gfx: &Gfx, mut look: Look) -> Result<()> {

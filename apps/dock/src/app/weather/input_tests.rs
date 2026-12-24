@@ -37,7 +37,6 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
             theme: Theme::new(look),
             scale: 1.0,
             frame: local,
-            shimmer_enabled: true,
             remove_label: None,
         },
     )?;
@@ -91,8 +90,6 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
             widgets: vec![muelle_config::DockWidget::Weather],
             weather_compact: false,
             tiles: None,
-            explorer_icon: muelle_config::ExplorerIcon::Native,
-            start_icon: muelle_config::StartIcon::Logo,
             entries: Vec::new(),
         },
         window_zone: zone,

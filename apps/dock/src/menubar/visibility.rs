@@ -270,8 +270,9 @@ impl MenuBar {
             }
             self.release_volume(Some((x, y)))?;
         }
-        // A menu hanging from the bar keeps it on screen until it closes.
-        if self.held.is_some() {
+        // A menu hanging from the bar, or the command line, keeps it on
+        // screen until it closes.
+        if self.held.is_some() || self.command.is_some() {
             return Ok(());
         }
         let within_bar = point.x >= self.bounds.left
@@ -295,9 +296,6 @@ impl MenuBar {
 
     /// Leaving the island sideways still stays inside the full-width bar window.
     pub fn pointer_moved(&mut self, gfx: &Gfx, x: f32, y: f32) -> Result<()> {
-        if self.drag_shelf_item(x, y, primary_button_pressed()) {
-            return Ok(());
-        }
         if self.seeking() {
             self.move_progress(x);
             return self.progress_tick(gfx);
@@ -322,8 +320,6 @@ impl MenuBar {
             self.icon_row_span
         } else if self.panel == Some(Island::Usage) && self.usage_span.width() > 0.0 {
             self.usage_span
-        } else if self.panel == Some(Island::Shelf) && self.shelf_span.width() > 0.0 {
-            self.shelf_span
         } else {
             self.triggers_span
         };

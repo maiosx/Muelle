@@ -98,11 +98,8 @@ try {
     } finally {
         if ($ReportDirectory) {
             New-Item -ItemType Directory -Path $ReportDirectory -Force | Out-Null
-            $json = ConvertTo-Json -InputObject @($reports.ToArray()) -Depth 4
-            [IO.File]::WriteAllText(
-                (Join-Path $ReportDirectory 'signature-report.json'),
-                $json,
-                [Text.UTF8Encoding]::new($false))
+            ConvertTo-Json -InputObject @($reports.ToArray()) -Depth 4 |
+                Set-Content -LiteralPath (Join-Path $ReportDirectory 'signature-report.json') -Encoding utf8NoBOM
         }
     }
 }

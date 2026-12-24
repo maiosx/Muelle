@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use muelle_core::{attention::Attention, spring::Spring};
 use muelle_shell::{
     appbar::AppBar,
-    power, power_mode,
+    power,
     recycle_bin::BinWatch,
     status,
     system::downloads_folder,
@@ -243,9 +243,6 @@ pub fn run() -> Result<()> {
     // SAFETY: The thread is already a single-threaded COM apartment (see
     // `main`); OLE adds drag and drop on top of it and is released at the end.
     unsafe { OleInitialize(None).context("inicio: inicializar OLE")? };
-    power_mode::restore_saver();
-    // Copies left on the shelf by a dock that did not quit cleanly.
-    crate::shelf::reset();
 
     unsafe {
         let instance = GetModuleHandleW(None)?;
@@ -306,7 +303,6 @@ pub fn run() -> Result<()> {
             taskbar_retry: false,
             taskbar_attempts: 0,
             taskbar_repaired: None,
-            edge_free: false,
             fullscreen: false,
             smart_hidden: false,
             peek_until: None,
@@ -408,9 +404,6 @@ pub fn run() -> Result<()> {
         let _ = SetConsoleCtrlHandler(None, false);
         let _ = SetConsoleCtrlHandler(Some(on_console_ctrl), true);
 
-        // Replace any broken `shell:AppsFolder\Microsoft.Windows.Explorer` pin
-        // imported before File Explorer was excluded from targetless shortcuts.
-        app.migrate_legacy_explorer_pin();
         // Apps uninstalled while Muelle was closed leave the dock.
         muelle_shell::log::line("inicio: aplicaciones y anclajes");
         if app.prune_missing_apps() {
@@ -545,7 +538,6 @@ pub fn run() -> Result<()> {
         startup.elapsed().as_millis()
     ));
     message_loop();
-    power_mode::restore_saver();
     muelle_shell::screen::release_capture_cache();
     // The taskbar's overlay calls go back to Explorer.
     crate::overlays::stop();
@@ -565,8 +557,6 @@ pub fn run() -> Result<()> {
             let _ = UnhookWinEvent(HWINEVENTHOOK(hook.load(Ordering::Relaxed) as *mut _));
         }
     }
-    // Out of the other programs before the dock is gone.
-    crate::minimize_hook::set_enabled(false);
     // Start opened on another display goes back where Windows keeps it.
     muelle_shell::launcher::restore_start_menu();
     let taking_over = APP.with_borrow_mut(|app| {
@@ -585,8 +575,6 @@ pub fn run() -> Result<()> {
         })
     });
     APP.set(None);
-    // The shelf empties when the dock quits.
-    crate::shelf::clear();
     // SAFETY: Balances `OleInitialize` above, on the same thread.
     unsafe { OleUninitialize() };
     // Wait for taskbar takeover to finish before restoring it.
@@ -802,16 +790,10 @@ impl App {
                 muelle_shell::log::line(
                     "barra de Windows pendiente tras 50 intentos; se reintentará en cuanto se muestre, al reiniciarse Explorer o al reanudar Windows",
                 );
-                // Beside the taskbar, then, rather than under maximized windows.
-                if !std::mem::replace(&mut self.edge_free, true) {
-                    self.stage = None;
-                    return self.refresh();
-                }
             }
             return Ok(());
         }
         self.taskbar_attempts = 0;
-        self.edge_free = true;
         // The taskbar may have had the focus while it showed, as Windows gives
         // it at sign-in: it is invisible now, so the focus leaves it (#48).
         self.leave_hidden_taskbar()?;

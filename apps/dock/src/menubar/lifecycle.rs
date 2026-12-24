@@ -44,7 +44,6 @@ use super::{
     ACCESSORIES_CHANGED, APPBAR_CALLBACK, AUDIO_CHANGED, AUDIO_TICK_PENDING, BLUETOOTH_CHANGED,
     HEIGHT, Island, Look, MEDIA_CHANGED, MenuBar, MenuBarWidgets, Mirror, REGISTRY_CHANGED,
     STATUS_CHANGED, Span, Status, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED, keyboard,
-    shelf_panel,
     window::{ISLAND_HOOK_WINDOW, bar_proc, mirror_proc, set_hit_zones},
 };
 
@@ -140,6 +139,8 @@ impl MenuBar {
         let mut bar = Self {
             accessories: None,
             accessories_enabled: false,
+            game_overlay: None,
+            controllers: None,
             accessory_retry_at: Instant::now() + Duration::from_secs(60),
             monitor: None,
             monitor_reading: muelle_shell::monitor::Reading::default(),
@@ -193,6 +194,11 @@ impl MenuBar {
             library_open: false,
             library_search: muelle_search::textfield::TextField::default(),
             library_typing: muelle_search::input::Typing::default(),
+            command: None,
+            command_typing: muelle_search::input::Typing::default(),
+            command_history: Vec::new(),
+            command_recall: None,
+            command_draft: String::new(),
             library_search_focused: false,
             library_search_hit: None,
             library_search_drag: false,
@@ -231,12 +237,6 @@ impl MenuBar {
             visual_height: 0,
             triggers_span: Span::default(),
             usage_span: Span::default(),
-            shelf_span: Span::default(),
-            shelf_press: None,
-            shelf_accepts: false,
-            shelf_dropping: false,
-            // Every bar takes files, the copies on other displays too.
-            shelf_target: shelf_panel::register_drop_target(hwnd),
             merged_clip: None,
             previous_reveal: None,
             opening: None,
@@ -299,8 +299,6 @@ impl MenuBar {
         };
         // A copy draws once the primary bar gives it something to draw.
         if primary {
-            // The primary bar redraws itself and its copies on any change.
-            crate::shelf::set_listener(hwnd.0 as isize);
             AUDIO_TICK_PENDING.store(false, Ordering::Relaxed);
             bar.update_status();
             bar.refresh(gfx)?;
@@ -367,6 +365,7 @@ impl MenuBar {
             self.cancel_island_hover();
             self.cancel_panel_close();
             self.keyboard = None;
+            self.command = None;
             self.cancel_progress();
             self.release_volume(None)?;
         }
@@ -576,8 +575,6 @@ impl MenuBar {
         // Its own popup, if open there, and its own pressed button.
         look.panel = self.panel;
         look.held = self.held;
-        // Files are dragged over one display's bar at a time.
-        look.shelf_dropping = self.shelf_dropping;
         look.picture = self.picture.as_ref().map(|(file, _)| file.clone());
         look.dim_app = active.is_some_and(|active| active != display);
         // Only the primary bar shows the notices.
@@ -820,6 +817,7 @@ impl MenuBar {
             self.restart_accessories(gfx)
         } else {
             self.accessories = None;
+            self.controllers = None;
             self.refresh(gfx)
         }
     }
@@ -846,6 +844,12 @@ impl MenuBar {
         )
         .inspect_err(|error| eprintln!("muelle: accesorios: {error:#}"))
         .ok();
+        if self.controllers.is_none() {
+            self.controllers = Some(super::controllers::Watcher::new(
+                self.hwnd.0 as isize,
+                ACCESSORIES_CHANGED,
+            ));
+        }
         self.refresh(gfx)
     }
 
@@ -930,12 +934,6 @@ impl Drop for MenuBar {
         }
         // Give the reserved strip back before the window goes away.
         self.appbar = None;
-        if self.shelf_target.take().is_some() {
-            shelf_panel::revoke_drop_target(self.hwnd);
-        }
-        if self.mirror.is_none() {
-            crate::shelf::set_listener(0);
-        }
         // SAFETY: Our own window, destroyed once.
         unsafe {
             let _ = DestroyWindow(self.hwnd);

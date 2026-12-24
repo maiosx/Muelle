@@ -1,6 +1,7 @@
 //! Event-driven accessory reader. Slow Windows providers live in a disposable
 //! process; the menu bar only reads an immutable cached snapshot.
 
+pub(crate) mod lan;
 #[cfg(test)]
 mod tests;
 mod usb;
@@ -140,7 +141,9 @@ pub struct Monitor {
 }
 impl Monitor {
     pub fn new(window: isize, message: u32, visible: bool) -> Result<Self> {
-        Self::start(window, message, env::current_exe()?, visible)
+        let monitor = Self::start(window, message, env::current_exe()?, visible)?;
+        lan::serve(Arc::downgrade(&monitor.shared));
+        Ok(monitor)
     }
     fn start(window: isize, message: u32, executable: PathBuf, visible: bool) -> Result<Self> {
         let shared = Arc::new(Shared {

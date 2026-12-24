@@ -5,7 +5,6 @@ export type Language =
   | "es"
   | "en"
   | "fr"
-  | "de"
   | "zh"
   | "hi"
   | "ar"
@@ -13,8 +12,7 @@ export type Language =
   | "pt"
   | "ru"
   | "ko"
-  | "fa"
-  | "tr";
+  | "fa";
 export type IslandStyle = "notch" | "bubble";
 export type PlayerStyle = "classic" | "card";
 export type IslandPosition = "left" | "center" | "right";
@@ -47,10 +45,6 @@ export type DockHidingMode = "visible" | "automatic" | "intelligent";
 export type IconTileStyle = "light" | "dark" | "tinted";
 /** Icons as they are, or on tiles (`iconTiles`), on the Dock and Launchpad. */
 export type IconStyle = "original" | IconTileStyle;
-/** File Explorer on the Dock: Windows' icon or macOS's Finder. */
-export type ExplorerIcon = "native" | "finder";
-/** Start on the Dock: the logo on a blue tile, or the logo alone. */
-export type StartIcon = "tile" | "logo";
 /** `auto` follows Windows' light or dark mode. */
 export type Appearance =
   | "auto"
@@ -162,8 +156,6 @@ export interface Config {
   /** Every app, folder and the Trash on the same rounded tile (#195). */
   iconTiles?: boolean;
   iconTileStyle?: IconTileStyle;
-  explorerIcon?: ExplorerIcon;
-  startIcon?: StartIcon;
   /** `#rrggbb` for tinted tiles; empty follows Windows' accent. */
   iconTint?: string;
   /** Tiles chosen by hand from an icon's menu: `#rrggbb`, or `none` to keep
@@ -259,14 +251,11 @@ export interface Config {
   menuBarIslandDarkPopups?: boolean;
   /** Claude Code notices in the bar; off by default, installs its hooks. */
   menuBarIslandAiNotices?: boolean;
-  /** Files dropped on the island are kept as copies to drag elsewhere; off by default. */
-  menuBarShelf?: boolean;
   showIndicators: boolean;
   showRecents: boolean;
   /** A divider between pinned apps and running apps that are not pinned. */
   separatePinned?: boolean;
   bounceOnOpen: boolean;
-  /** The soft highlight that sweeps across the Dock's glass. */
   dockShimmer?: boolean;
   mascot: boolean;
   mascotCharacter?: MascotCharacter;
@@ -283,7 +272,6 @@ export interface Config {
   search: SearchConfig;
   menuBarCircle?: boolean;
   menuBarCircleMenu?: boolean;
-  menuBarCircleExtraActions?: boolean;
   menuBarIcon?: MenuBarIcon;
   menuBarIconFile?: string | null;
 }

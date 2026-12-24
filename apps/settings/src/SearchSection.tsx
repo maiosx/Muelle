@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import {
   type SearchConfig,
   type SearchEngine,
@@ -85,13 +84,6 @@ interface SearchSectionProps {
   flush: () => Promise<boolean>;
 }
 
-type RecordedShortcutEvent =
-  | { kind: "shortcut"; shortcut: string }
-  | { kind: "rejected" }
-  | { kind: "cancel" };
-
-const MODIFIER_KEYS = new Set(["Alt", "Control", "Shift", "Meta"]);
-
 export function SearchSection({ t, search, onChange, flush }: SearchSectionProps) {
   const [status, setStatus] = useState<SearchStatus | null>(null);
   const [recording, setRecording] = useState(false);
@@ -101,7 +93,6 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
   const held = useRef(false);
   /** The key release that follows a recorded press must not press the button. */
   const swallowRelease = useRef(false);
-  const stopRecordingRef = useRef<(shortcut?: string) => void>(() => { });
 
   useEffect(() => {
     let alive = true;
@@ -119,27 +110,6 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
     };
   }, [search.enabled, search.hotkey]);
 
-  // WebView2 intercepts OS/browser accelerators such as Alt+Space before DOM
-  // keydown; the native controller forwards them here while recording.
-  useEffect(() => {
-    let alive = true;
-    let unlisten: (() => void) | undefined;
-    void listen<RecordedShortcutEvent>("search-shortcut-recorded", ({ payload }) => {
-      if (!alive || !held.current) return;
-      swallowRelease.current = true;
-      if (payload.kind === "cancel") stopRecordingRef.current();
-      else if (payload.kind === "rejected") setRejected(true);
-      else if (payload.kind === "shortcut") stopRecordingRef.current(payload.shortcut);
-    }).then((stop) => {
-      if (alive) unlisten = stop;
-      else stop();
-    }).catch(() => { });
-    return () => {
-      alive = false;
-      unlisten?.();
-    };
-  }, []);
-
   // Leaving the page while recording gives the shortcut back.
   useEffect(() => () => {
     if (held.current) void suspendSearchHotkey(false).catch(() => { });
@@ -152,7 +122,6 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
 
   const record = () => {
     held.current = true;
-    swallowRelease.current = false;
     setRejected(false);
     setRecording(true);
     run(() => suspendSearchHotkey(true));
@@ -170,7 +139,6 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
       if (shortcut) setStatus(await loadSearchStatus());
     });
   };
-  stopRecordingRef.current = stopRecording;
 
   const addFolder = (list: "folders" | "excludedFolders") => {
     run(async () => {
@@ -268,12 +236,8 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
               onClick={() => { if (!recording) record(); }}
               onBlur={() => stopRecording()}
               onKeyDown={(event) => {
-                if (!recording) {
-                  swallowRelease.current = false;
-                  return;
-                }
                 // Tab still moves on, which ends the recording.
-                if (event.key === "Tab" && !event.altKey && !event.ctrlKey) return;
+                if (!recording || event.key === "Tab" && !event.altKey && !event.ctrlKey) return;
                 event.preventDefault();
                 swallowRelease.current = true;
                 if (event.key === "Escape") return stopRecording();
@@ -281,12 +245,10 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
                 if (shortcut === null) setRejected(true);
                 else if (shortcut) stopRecording(shortcut);
               }}
-              // Releasing Space (even after releasing Alt first) must not press the button again.
+              // Releasing Space would otherwise press the button again.
               onKeyUp={(event) => {
-                if (swallowRelease.current) {
-                  event.preventDefault();
-                  if (!MODIFIER_KEYS.has(event.key)) swallowRelease.current = false;
-                }
+                if (swallowRelease.current) event.preventDefault();
+                swallowRelease.current = false;
               }}
             >
               <span dir="ltr">{recording ? "…" : search.hotkey}</span>

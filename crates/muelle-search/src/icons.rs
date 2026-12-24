@@ -1,6 +1,11 @@
 //! Loads icons on a background thread, as the dock loads its own.
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::{
+    fs,
+    io::Read,
+    path::Path,
+    sync::mpsc::{Receiver, Sender, channel},
+};
 
 use muelle_shell::icons::load_icon;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -86,8 +91,11 @@ fn load(key: &str) -> Option<Icon> {
         Some(target) => (target, 2 * ICON_PIXELS),
         None => (key, ICON_PIXELS),
     };
-    let mut image = load_icon(target, pixels).ok()?;
-    if framed(image.width, image.height, &image.bgra) {
+    let (mut image, is_thumbnail) = match image_thumbnail(target, pixels) {
+        Some(image) => (image, true),
+        None => (load_icon(target, pixels).ok()?, false),
+    };
+    if !is_thumbnail && framed(image.width, image.height, &image.bgra) {
         image = load_icon(target, SMALL_PIXELS).ok()?;
     }
     Some(Icon {
@@ -95,4 +103,25 @@ fn load(key: &str) -> Option<Icon> {
         height: image.height,
         pixels: image.bgra,
     })
+}
+
+fn image_thumbnail(path: &str, size: u32) -> Option<muelle_shell::icons::IconImage> {
+    let path = Path::new(path);
+    if !crate::batch::is_image_path(path) {
+        return None;
+    }
+    let metadata = fs::metadata(path).ok()?;
+    if metadata.len() > 32 * 1024 * 1024 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    fs::File::open(path)
+        .ok()?
+        .take(32 * 1024 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > 32 * 1024 * 1024 {
+        return None;
+    }
+    muelle_shell::imagery::decode(&bytes, size, 4096 * 4096)
 }

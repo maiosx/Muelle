@@ -192,6 +192,10 @@ impl MenuBar {
             fill.SetBrush(brush)?;
             layers.InsertAtTop(&fill)?;
         }
+        // The command line takes the whole bar's place.
+        if let Some(field) = &look.command {
+            return self.build_command_line(gfx, look, field, &root, &layers);
+        }
 
         // `lift` raises an item above the middle of the bar.
         let place = |layers: &windows::UI::Composition::VisualCollection,
@@ -438,6 +442,25 @@ impl MenuBar {
             };
             items.push((item, Action::AccessoryIndicator));
         }
+        for controller in look.controllers.iter().rev() {
+            let name = match controller.maker {
+                super::controllers::Maker::Xbox => "Xbox",
+                super::controllers::Maker::PlayStation => "PS5",
+            };
+            let value = match (controller.level, controller.percent) {
+                (Some(level), _) => level.to_owned(),
+                (None, Some(percent)) => format!("{percent}%"),
+                (None, None) => "—".to_owned(),
+            };
+            accessory_labels.push((
+                items.len(),
+                gfx.text_brush(&format!("{name} {value}"), size, false, ink)?,
+            ));
+            items.push((
+                symbol(&[(glyph::GAMEPAD, 1.0)])?,
+                Action::AccessoryIndicator,
+            ));
+        }
         if let Some(language) = &look.input {
             items.push((gfx.input_brush(language, size, ink)?, Action::InputLanguage));
         }
@@ -520,14 +543,12 @@ impl MenuBar {
             self.draw_notice(gfx, look, &layers, width, height, middle)?;
             self.triggers_span = self.panel_span;
         }
-        // The shelf's capsule beside the island, and its popup.
-        self.draw_shelf(gfx, look, &layers, width, height, left_end, right)?;
         // The free stretches either side of the island, or the whole middle
         // without one: the widest, kept clear of the items, is the mascot's.
         let clear = px(16.0);
-        let mut taken = [self.triggers_span, self.usage_span, self.shelf_span];
+        let mut taken = [self.triggers_span, self.usage_span];
         taken.sort_by(|a, b| a.left.total_cmp(&b.left));
-        let mut gaps = Vec::with_capacity(4);
+        let mut gaps = Vec::with_capacity(3);
         let mut from = left_end;
         for span in taken.into_iter().filter(|span| span.width() > 0.0) {
             gaps.push((from, span.left));
@@ -639,7 +660,6 @@ impl MenuBar {
                 panel: span(self.panel_span.left, self.panel_span.right),
                 panel_bottom: screen.top + clickable_height as i32,
                 speaker: span(speaker_left, speaker_right),
-                shelf: span(self.shelf_span.left, self.shelf_span.right),
             }),
         );
         self.place()
@@ -952,7 +972,7 @@ impl MenuBar {
                         }
                     }
                 }
-                Island::Volume | Island::Notice | Island::Shelf => {}
+                Island::Volume | Island::Notice => {}
                 Island::Usage => {
                     let anchors = match style {
                         _ if groups.is_some() => draw_groups(
@@ -987,7 +1007,7 @@ impl MenuBar {
             let (left, right) = match kind {
                 Island::Music => (span.left, divider.unwrap_or(span.right)),
                 Island::Usage => (divider.unwrap_or(span.left), span.right),
-                Island::Volume | Island::Notice | Island::Shelf => (span.left, span.right),
+                Island::Volume | Island::Notice => (span.left, span.right),
             };
             self.island_hits.push(IslandHit {
                 bounds: (left, 0.0, right, bar_height),
@@ -1000,9 +1020,7 @@ impl MenuBar {
             let desired = px(match kind {
                 Island::Music if card => PLAYER_CARD_WIDTH,
                 Island::Music => 360.0,
-                Island::Usage | Island::Volume | Island::Notice | Island::Shelf => {
-                    ISLAND_EXPANDED_WIDTH
-                }
+                Island::Usage | Island::Volume | Island::Notice => ISLAND_EXPANDED_WIDTH,
             });
             if merged {
                 let height = px(look.panel_height());
@@ -1054,7 +1072,7 @@ impl MenuBar {
                     Island::Usage => {
                         self.draw_usage_panel(gfx, &content, geometry, height, look, &providers)?
                     }
-                    Island::Volume | Island::Notice | Island::Shelf => {}
+                    Island::Volume | Island::Notice => {}
                 }
                 layers.InsertAtTop(&panel_group)?;
                 self.animate_merged(gfx, look, &group, &clip, closed)?;
@@ -1154,7 +1172,7 @@ impl MenuBar {
                 Island::Usage => {
                     self.draw_usage_panel(gfx, &content, geometry, height, look, &providers)?
                 }
-                Island::Volume | Island::Notice | Island::Shelf => {}
+                Island::Volume | Island::Notice => {}
             }
             layers.InsertAtTop(&panel_group)?;
             let prev_panel = self.look.as_ref().and_then(|prev| prev.panel);

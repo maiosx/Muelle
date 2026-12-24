@@ -195,6 +195,8 @@ pub struct View<'a> {
     /// Height of the full definition row, and how far it is scrolled.
     pub panel_height: f32,
     pub panel_scroll: f32,
+    pub batch_mode: bool,
+    pub batch_hint: Option<&'a str>,
 }
 
 /// A paragraph of a definition, positioned within the panel.
@@ -948,7 +950,7 @@ impl Painter<'_> {
     fn draw_contents(&mut self, view: &View, chip_areas: &[D2D_RECT_F]) -> Result<()> {
         self.draw_search_bar(view)?;
 
-        if view.rows.is_empty() {
+        if view.rows.is_empty() && !view.batch_mode {
             return Ok(());
         }
         let width = self.look.width;
@@ -957,8 +959,22 @@ impl Painter<'_> {
             0.0,
             self.palette.line,
         );
-        self.draw_chips(view, chip_areas);
-        let chips = !view.chips.is_empty();
+        if let Some(hint) = view.batch_hint {
+            self.text(
+                hint,
+                &self.formats.detail,
+                rect(
+                    18.0,
+                    BAR_HEIGHT,
+                    width - MARGIN_RIGHT,
+                    BAR_HEIGHT + CHIPS_HEIGHT,
+                ),
+                self.palette.muted,
+            );
+        } else {
+            self.draw_chips(view, chip_areas);
+        }
+        let chips = !view.chips.is_empty() || view.batch_mode;
         let layout = Layout::new(view.rows, view.panel_height, chips, &self.look);
         for &(top, title) in &layout.headers {
             let area = rect(18.0, top + 3.0, self.look.text_right(), top + HEADER_HEIGHT);
@@ -1088,6 +1104,9 @@ impl Painter<'_> {
             self.palette.muted,
         );
         let mut right = self.look.text_right();
+        if view.launch.is_none() {
+            right -= if view.batch_mode { 84.0 } else { 44.0 };
+        }
         if view.indexing {
             self.text(
                 view.strings.indexing,
@@ -1171,7 +1190,45 @@ impl Painter<'_> {
                 );
             }
             self.target.surface.PopAxisAlignedClip();
+            if view.launch.is_none() {
+                let button = rect(self.look.width - 52.0, 10.0, self.look.width - 14.0, 46.0);
+                self.fill(button, 10.0, self.palette.chip);
+                if view.batch_mode {
+                    let cancel = rect(self.look.width - 96.0, 10.0, self.look.width - 58.0, 46.0);
+                    self.fill(cancel, 10.0, self.palette.chip);
+                    self.draw_bar_icon(self.look.width - 77.0, 28.0, true);
+                }
+                self.draw_bar_icon(self.look.width - 33.0, 28.0, false);
+            }
             selection.map(|_| ())
+        }
+    }
+
+    fn draw_bar_icon(&self, x: f32, y: f32, close: bool) {
+        let half = 6.0;
+        let (start_a, end_a, start_b, end_b) = if close {
+            (
+                Vector2::new(x - half, y - half),
+                Vector2::new(x + half, y + half),
+                Vector2::new(x + half, y - half),
+                Vector2::new(x - half, y + half),
+            )
+        } else {
+            (
+                Vector2::new(x - half, y),
+                Vector2::new(x + half, y),
+                Vector2::new(x, y - half),
+                Vector2::new(x, y + half),
+            )
+        };
+        unsafe {
+            self.target.brush.SetColor(&self.palette.text);
+            self.target
+                .surface
+                .DrawLine(start_a, end_a, &self.target.brush, 2.0, None);
+            self.target
+                .surface
+                .DrawLine(start_b, end_b, &self.target.brush, 2.0, None);
         }
     }
 

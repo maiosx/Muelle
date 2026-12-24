@@ -21,7 +21,7 @@ pub(super) struct MusicKeyboard {
 }
 
 impl MusicKeyboard {
-    fn acquire(owner: HWND) -> Option<Self> {
+    pub(super) fn acquire(owner: HWND) -> Option<Self> {
         // SetForegroundWindow is allowed after the user's explicit click.
         // WS_EX_NOACTIVATE continues protecting other bar/popup interactions.
         unsafe {
@@ -86,12 +86,15 @@ impl MenuBar {
     }
 
     pub(super) fn release_music_if_hidden(&mut self) {
-        if !self.music_shown() {
+        if !self.music_shown() && self.command.is_none() {
             self.keyboard = None;
         }
     }
 
     pub fn music_focus_lost(&mut self, gfx: &Gfx) -> Result<()> {
+        if self.command.is_some() {
+            return self.command_focus_lost(gfx);
+        }
         if self
             .keyboard
             .as_ref()
@@ -103,6 +106,9 @@ impl MenuBar {
     }
 
     pub fn music_key(&mut self, gfx: &Gfx, key: u16, repeated: bool) -> Result<()> {
+        if self.command.is_some() {
+            return self.command_key(gfx, key);
+        }
         if !self.music_shown()
             || !self
                 .keyboard
@@ -200,6 +206,9 @@ impl MenuBar {
     }
 
     pub fn music_char(&mut self, gfx: &Gfx, unit: u16) -> Result<()> {
+        if self.command.is_some() {
+            return self.command_char(gfx, unit);
+        }
         if !self.music_shown()
             || !self.library_open
             || !self
