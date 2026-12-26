@@ -6,7 +6,7 @@
 
 </div>
 
-<img width="1280" height="719" alt="new muelle" src="https://github.com/user-attachments/assets/bc9370b7-381e-4117-b394-b084dea908a7" />
+<img width="1280" height="719" alt="newest photo" src="https://github.com/user-attachments/assets/d26bfdb5-5e35-4b37-ac24-47d32d822c43" />
 
 ## Features
 
