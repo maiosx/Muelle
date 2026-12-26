@@ -2303,6 +2303,7 @@ dependencies = [
  "muelle-weather",
  "png",
  "reqwest",
+ "rf-glass",
  "serde",
  "serde_json",
  "windows",
@@ -3288,6 +3289,17 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
+]
+
+[[package]]
+name = "rf-glass"
+version = "0.1.43"
+dependencies = [
+ "crossbeam-channel",
+ "log",
+ "windows",
+ "windows-collections",
+ "windows-core",
 ]
 
 [[package]]

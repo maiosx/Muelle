@@ -270,6 +270,13 @@ impl MenuBar {
             }
             self.release_volume(Some((x, y)))?;
         }
+        if point.y >= self.bounds.bottom
+            || point.y < self.bounds.top
+            || point.x < self.bounds.left
+            || point.x >= self.bounds.right
+        {
+            self.magnify_at(None)?;
+        }
         // A menu hanging from the bar, or the command line, keeps it on
         // screen until it closes.
         if self.held.is_some() || self.command.is_some() {
@@ -330,6 +337,8 @@ impl MenuBar {
             // catch it mid-air and spring it smoothly back to full scale!
             self.catch_closing_panel(gfx)?;
         }
+        let height = (self.bounds.bottom - self.bounds.top) as f32;
+        self.magnify_at((y >= 0.0 && y < height).then_some(x))?;
         self.update_status_tip(x, y);
         self.update_island_hover(x, y)?;
         self.hover(gfx, true)

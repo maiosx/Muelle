@@ -219,6 +219,7 @@ impl App {
         }
         // The dock and the menu bar key their looks on it: `refresh` redraws both.
         crate::appearance::set(config.appearance);
+        super::hyperglass::set_enabled(config.dock_hyperglass);
         crate::appearance::set_menu_bar(config.menu_bar_appearance);
         if !config.genie {
             self.restore_transitions();
@@ -397,6 +398,7 @@ impl App {
         let widgets = MenuBarWidgets {
             island_style: self.config.menu_bar_island_style,
             island_hover_expand: self.config.menu_bar_island_hover_expand,
+            magnification: self.config.magnification,
             music_visualizer: self.config.menu_bar_music_visualizer,
             notifications: self.config.menu_bar_notifications,
             system_monitor: self.config.menu_bar_system_monitor,
@@ -417,8 +419,6 @@ impl App {
             clock_size: self.config.menu_bar_clock_size.clamp(11, 16),
             claude_notices: self.config.menu_bar_island_ai_notices,
             island_merged: self.config.menu_bar_island_merged,
-            island_cover_tint: self.config.menu_bar_island_cover_tint,
-            island_dark_popups: self.config.menu_bar_island_dark_popups,
             // With the weekly limit or without percentages the usage changes
             // width: size it by what it shows, with the usual spaces unless
             // they were set by hand.

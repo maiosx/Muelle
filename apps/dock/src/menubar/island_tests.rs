@@ -2329,7 +2329,7 @@ fn native_the_icon_builds_in_every_look_and_opens_its_menu() -> Result<()> {
     ));
     for icon in [
         MenuBarIcon::Ring,
-        MenuBarIcon::Windows,
+        MenuBarIcon::Wave,
         MenuBarIcon::Macos,
         MenuBarIcon::Custom,
     ] {
@@ -2363,7 +2363,7 @@ fn menu_bar_icon_spacing_clears_pressed_pill_before_app_name() {
     }
     for icon in [
         MenuBarIcon::Ring,
-        MenuBarIcon::Windows,
+        MenuBarIcon::Wave,
         MenuBarIcon::Macos,
         MenuBarIcon::Custom,
     ] {
@@ -2593,12 +2593,12 @@ fn native_menu_bar_hwnd_height_matches_visible_strip_when_idle() -> Result<()> {
 fn dark_island_popup_theme_matches_island_obsidian_surface_in_glass_and_solid() {
     let glass = Theme::for_island_dark(appearance::Glass::Blurred);
     assert!(!glass.light);
-    assert_eq!(glass.popup_fill(), rgba(7, 9, 13, 242));
+    assert_eq!(glass.popup_fill(), rgba(0, 0, 0, 255));
     assert_eq!(glass.popup_border(), rgba(255, 255, 255, 36));
     assert!(glass.has_backdrop());
 
     let solid = Theme::for_island_dark(appearance::Glass::Solid);
     assert!(!solid.light);
-    assert_eq!(solid.popup_fill(), rgba(10, 12, 17, 255));
+    assert_eq!(solid.popup_fill(), rgba(0, 0, 0, 255));
     assert!(!solid.has_backdrop());
 }

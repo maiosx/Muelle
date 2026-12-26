@@ -33,7 +33,7 @@ const base = {
   showTrash: true, pinExplorer: true,
   showDownloads: true,
   showOtherWorkspaces: false,
-  menuBarIslandStyle: "notch", menuBarIslandDarkPopups: true, checkUpdates: false, appearance: "auto",
+  menuBarIslandStyle: "notch", checkUpdates: false, appearance: "auto",
   pinned: [], recent: [], shortcutsFolder: null,
   search: {
     enabled: true, hotkey: "Win+S", monitor: "mouse", keepQuery: true, closeOnBlur: true,
@@ -506,7 +506,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
       });
       assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
         [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
-        texts[language].musicVisualizer, texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing]);
+        texts[language].musicVisualizer, texts[language].menuBarIslandMerged, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -710,10 +710,8 @@ test("the player design and the merged island show only where they apply, and ea
         const view = fixture("island", config);
         const player = menuBar && menuBarMusic && menuBarIsland;
         const islandShown = menuBar && (menuBarMusic || aiUsage) && menuBarIsland;
-        const usageSeparate = menuBar && aiUsage && menuBarUsageSeparate;
         assert.equal(Boolean(row(view, t.menuBarPlayerStyle)?.props.open), player, state);
         assert.equal(Boolean(row(view, t.menuBarIslandMerged)?.props.open), islandShown && menuBarIslandStyle !== "bubble", state);
-        assert.equal(Boolean(row(view, t.menuBarIslandDarkPopups)?.props.open), islandShown || usageSeparate, state);
       }
   const view = fixture("island", { menuBarMusic: true, aiUsage: true });
   const unmount = await view.mount();
@@ -723,12 +721,10 @@ test("the player design and the merged island show only where they apply, and ea
     assert.equal(control(t.menuBarPlayerStyle).props.value, "classic");
     assert.deepEqual(control(t.menuBarPlayerStyle).props.options.map((option) => option.value), ["classic", "card"]);
     assert.equal(control(t.menuBarIslandMerged).props.checked, false);
-    assert.equal(control(t.menuBarIslandDarkPopups).props.checked, true);
     assert.equal(control(t.menuBarIslandAiNotices).props.checked, false);
     for (const [label, value, patch] of [
       [t.menuBarPlayerStyle, "card", { menuBarPlayerStyle: "card" }],
       [t.menuBarIslandMerged, true, { menuBarIslandMerged: true }],
-      [t.menuBarIslandDarkPopups, false, { menuBarIslandDarkPopups: false }],
       [t.menuBarIslandAiNotices, true, { menuBarIslandAiNotices: true }],
     ]) {
       view.change(label, value);
@@ -753,7 +749,7 @@ test("music visualizer previews only the equalizer bars and follows the toggle",
   }
 });
 
-test("the menu bar icon starts as Windows and a refused picture says why without saving", async () => {
+test("the menu bar icon starts as Wave and a refused picture says why without saving", async () => {
   const native = { icon: "C:\\kept\\icon-1.png" };
   const view = fixture("menubar", {}, async () => { }, native);
   const unmount = await view.mount();
@@ -763,8 +759,8 @@ test("the menu bar icon starts as Windows and a refused picture says why without
     // The clock has a button of the same name above it.
     const choose = () => [...elements(view.body())].filter((node) => node.type === "button"
       && node.props.children === texts.en.menuBarIconChoose).at(-1).props.onClick();
-    assert.equal(style().props.value, "windows");
-    assert.deepEqual(style().props.options.map((option) => option.value), ["ring", "windows", "macos", "custom"]);
+    assert.equal(style().props.value, "wave");
+    assert.deepEqual(style().props.options.map((option) => option.value), ["ring", "wave", "macos", "custom"]);
     assert.equal(style().props.columns, 4);
     const rules = () => renderToStaticMarkup(view.body());
     assert.ok(rules().includes("up to 1 MB"), "the size and format rules are shown");

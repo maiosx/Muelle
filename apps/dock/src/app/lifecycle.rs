@@ -277,6 +277,7 @@ pub fn run() -> Result<()> {
         let config = load_config();
         strings::set_language(config.language);
         crate::appearance::set(config.appearance);
+        super::hyperglass::set_enabled(config.dock_hyperglass);
         crate::appearance::set_menu_bar(config.menu_bar_appearance);
         let roster = roster_from(&config);
         let auto_hide = config.auto_hide;
@@ -565,6 +566,7 @@ pub fn run() -> Result<()> {
             if app.owns_visual {
                 let _ = app.target.SetRoot(None);
                 let _ = app.target.Close();
+                rf_glass::detach(app.visual.0 as isize);
                 // SAFETY: `app.visual` is owned by this UI thread.
                 unsafe {
                     let _ = DestroyWindow(app.visual);

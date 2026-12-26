@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum MenuBarIcon {
     #[default]
-    /// Windows' four squares.
-    Windows,
+    /// Muelle's wave. Saved settings that chose the Windows squares, which
+    /// this replaced, read as it.
+    #[serde(alias = "windows")]
+    Wave,
     /// The macOS silhouette.
     Macos,
     /// The user's own picture (`Config::menu_bar_icon_file`); the ring while

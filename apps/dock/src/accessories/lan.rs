@@ -18,9 +18,15 @@ pub(crate) fn publish_controllers(rows: Vec<serde_json::Value>) {
 }
 
 pub(super) fn serve(shared: Weak<Shared>) {
-    let Some(dir) = std::env::var_os("APPDATA") else { return };
-    let path = std::path::Path::new(&dir).join("Muelle").join("phone-token.txt");
-    let Ok(token) = std::fs::read_to_string(path) else { return };
+    let Some(dir) = std::env::var_os("APPDATA") else {
+        return;
+    };
+    let path = std::path::Path::new(&dir)
+        .join("Muelle")
+        .join("phone-token.txt");
+    let Ok(token) = std::fs::read_to_string(path) else {
+        return;
+    };
     let token = token.trim().to_owned();
     if token.len() < 16 {
         return;
@@ -35,7 +41,11 @@ pub(super) fn serve(shared: Weak<Shared>) {
                     .ok();
             }
             if let Some(Ok((stream, _))) = listener.as_ref().map(TcpListener::accept) {
-                let snapshot = shared.snapshot.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                let snapshot = shared
+                    .snapshot
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
                 if let Ok(mut body) = serde_json::to_value(&*snapshot) {
                     if let Some(devices) = body["devices"].as_array_mut() {
                         let rows = CONTROLLERS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -64,7 +74,11 @@ fn reply(mut stream: TcpStream, token: &str, body: &str) -> std::io::Result<()> 
         }
         ok |= line == wanted;
     }
-    let (status, body) = if ok { ("200 OK", body) } else { ("401 Unauthorized", "") };
+    let (status, body) = if ok {
+        ("200 OK", body)
+    } else {
+        ("401 Unauthorized", "")
+    };
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

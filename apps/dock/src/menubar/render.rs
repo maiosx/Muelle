@@ -3,6 +3,8 @@
 
 use anyhow::Result;
 use muelle_config::{IslandPosition, IslandStyle, MenuBarIcon, PlayerStyle, UsageGauge};
+use muelle_core::layout::Rect;
+use muelle_shell::icons::IconImage;
 use muelle_shell::{accessories::Kind as AccessoryKind, status::Network, system};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,6 +19,43 @@ use windows::{
 };
 use windows_numerics::{Vector2, Vector3};
 
+/// The alpha of Muelle's wave, `WAVE_PIXELS` square.
+const WAVE_ALPHA: &[u8] = include_bytes!("wave.alpha");
+const WAVE_PIXELS: u32 = 128;
+
+/// The wave in the bar's ink, premultiplied.
+fn wave_image(light: bool) -> IconImage {
+    let (value, opacity) = if light { (0, 220) } else { (255, 240) };
+    let bgra = WAVE_ALPHA
+        .iter()
+        .flat_map(|&mask| {
+            let alpha = (u16::from(mask) * opacity / 255) as u8;
+            let color = (u16::from(alpha) * value / 255) as u8;
+            [color, color, color, alpha]
+        })
+        .collect();
+    IconImage {
+        width: WAVE_PIXELS,
+        height: WAVE_PIXELS,
+        bgra,
+    }
+}
+
+/// A placed item of the bar, where it rests.
+fn resting(visual: &SpriteVisual, grows: bool) -> windows::core::Result<Magnifiable> {
+    let (offset, size) = (visual.Offset()?, visual.Size()?);
+    Ok(Magnifiable {
+        visual: visual.cast()?,
+        rect: Rect {
+            x: offset.X,
+            y: offset.Y,
+            width: size.X,
+            height: size.Y,
+        },
+        grows,
+    })
+}
+
 use crate::{
     appearance,
     gfx::{Gfx, Ink, LabelBrush},
@@ -27,16 +66,17 @@ use super::{
     Action, CIRCLE_GAP, CIRCLE_LINE, HEIGHT, HIT_SLOP, ICON_DIP, ICON_MARGIN, ICON_PRESSED_INSET,
     ISLAND_EXPANDED_WIDTH, ITEM_GAP, Island, IslandAction, IslandHit, Look, MONITOR_COLUMN_GAP,
     MONITOR_FONT, MONITOR_TUCK, MenuBar, PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN,
-    PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
+    PLAYER_CARD_WIDTH, SIDE_MARGIN, Span, animate_scale,
     controls::{volume_popover_layout, volume_span_under},
-    glyph, icon_side, icon_time,
+    glyph, icon_side,
     island::{
         IslandGeometry, bubble_panel_span, bubble_surface, bubble_trigger_layout,
         draw_bubble_player, draw_bubble_usage, draw_compact_player, draw_compact_usage,
         island_providers, island_surface, move_triggers, panel_span, popup_surface,
         prepare_bubble_music, prepare_notch_music_width, track_title, trigger_layout_sized,
     },
-    merged::{MergedClip, Reveal, content_span, merged_span, merged_surface, tint_of, tint_panel},
+    magnify::Magnifiable,
+    merged::{MergedClip, Reveal, content_span, merged_span, merged_surface},
     paint::{add_rounded_box, add_visual, retained_rounded_box, rgba},
     pressed_fill,
     usage_capsules::{draw_groups, draw_ring_usage, groups_width, resize_usage, usage_groups},
@@ -75,32 +115,9 @@ impl MenuBar {
         icon.SetCenterPoint(middle)?;
         let parts = icon.Children()?;
         match shown {
-            MenuBarIcon::Windows => {
-                let gap = (SQUARES_GAP * scale).round().max(1.0);
-                let square = ((side - gap) / 2.0).floor();
-                for column in 0..2u8 {
-                    for row in 0..2u8 {
-                        add_rounded_box(
-                            c,
-                            &parts,
-                            f32::from(column) * (square + gap),
-                            f32::from(row) * (square + gap),
-                            square,
-                            square,
-                            0.0,
-                            ink,
-                            None,
-                        )?;
-                    }
-                }
-                // A quarter turn lands on the same squares.
-                if moves {
-                    let turn = c.CreateScalarKeyFrameAnimation()?;
-                    turn.InsertKeyFrame(0.0, if open { 0.0 } else { 90.0 })?;
-                    turn.InsertKeyFrame(1.0, if open { 90.0 } else { 0.0 })?;
-                    turn.SetDuration(icon_time())?;
-                    icon.StartAnimation(h!("RotationAngleInDegrees"), &turn)?;
-                }
+            MenuBarIcon::Wave => {
+                let brush = gfx.icon_brush(&wave_image(look.light), side as u32)?;
+                add_visual(c, &parts, &brush.cast()?, 0.0, 0.0, side, side)?;
             }
             MenuBarIcon::Macos => {
                 let brush =
@@ -192,6 +209,7 @@ impl MenuBar {
             fill.SetBrush(brush)?;
             layers.InsertAtTop(&fill)?;
         }
+        self.magnifiable.clear();
         // The command line takes the whole bar's place.
         if let Some(field) = &look.command {
             return self.build_command_line(gfx, look, field, &root, &layers);
@@ -219,6 +237,8 @@ impl MenuBar {
         };
 
         self.zones.clear();
+        // Icons that can grow are drawn with pixels to spare.
+        let sharp = gfx.oversample(if look.widgets.magnification { 2.0 } else { 1.0 });
         let mut left_end = px(if look.widgets.circle {
             ICON_MARGIN
         } else {
@@ -259,6 +279,16 @@ impl MenuBar {
             let icon = self.menu_icon(gfx, look, shown, side, open, moves)?;
             icon.SetOffset(Vector3::new(left_end, top, 0.0))?;
             layers.InsertAtTop(&icon)?;
+            self.magnifiable.push(Magnifiable {
+                visual: icon.cast()?,
+                rect: Rect {
+                    x: left_end,
+                    y: top,
+                    width: side,
+                    height: side,
+                },
+                grows: true,
+            });
             self.icon_center = Some((left_end + side / 2.0, top + side / 2.0));
             left_end += side;
             icon_end = Some(left_end);
@@ -493,11 +523,14 @@ impl MenuBar {
                 .find(|(item_index, _)| *item_index == index)
             {
                 right -= label.width;
-                place(&layers, label, right, 0.0)?;
+                let visual = place(&layers, label, right, 0.0)?;
+                self.magnifiable.push(resting(&visual, false)?);
                 right -= (6.0 * size).round();
             }
             let left = right - item.width;
-            place(&layers, item, left, 0.0)?;
+            let visual = place(&layers, item, left, 0.0)?;
+            self.magnifiable
+                .push(resting(&visual, *action != Action::Clock)?);
             if *action == Action::Sound {
                 speaker = Some((left, left + item.width));
             }
@@ -508,6 +541,8 @@ impl MenuBar {
             }
             right = left - gap;
         }
+
+        drop(sharp);
 
         // From the screen's edge, as macOS's Apple menu, so a flick of the
         // pointer into the corner finds it.
@@ -540,7 +575,7 @@ impl MenuBar {
                 right: width / 2.0 + px(60.0),
             };
             self.closed_island = middle;
-            self.draw_notice(gfx, look, &layers, width, height, middle)?;
+            self.draw_notice(gfx, &look.notch(), &layers, width, height, middle)?;
             self.triggers_span = self.panel_span;
         }
         // The free stretches either side of the island, or the whole middle
@@ -644,6 +679,8 @@ impl MenuBar {
             ..screen
         };
         self.scale = scale;
+        // A redraw under a resting pointer keeps the icons grown.
+        self.apply_magnification(false)?;
         let clickable_height = if self.panel_span.width() > 0.0 {
             panel_bottom
         } else {
@@ -679,6 +716,7 @@ impl MenuBar {
         left_end: f32,
         right_start: f32,
     ) -> Result<()> {
+        let look = &look.notch();
         let px = |logical: f32| (logical * look.scale).round();
         let (cover, _) = if let Some(track) = &look.track {
             let trigger_side = px(18.0).max(1.0) as u32;
@@ -1026,7 +1064,6 @@ impl MenuBar {
                 let height = px(look.panel_height());
                 self.panel_span = merged_span(row_span, desired, width, look.scale);
                 let panel_group = c.CreateContainerVisual()?;
-                let popup_light = look.island_popup_light();
                 let (content, group, clip) = merged_surface(
                     gfx,
                     look,
@@ -1035,10 +1072,6 @@ impl MenuBar {
                     self.panel_span,
                     bar_height,
                     height,
-                    // Only the player takes the cover's colour; the AI usage keeps
-                    // the chosen theme.
-                    (look.widgets.island_cover_tint && kind == Island::Music)
-                        .then(|| track_cover_tint(look.track.as_ref(), popup_light)),
                 )?;
                 let inner = content_span(self.panel_span, look.scale);
                 let geometry = IslandGeometry::for_island_popup(inner, bar_height, look);
@@ -1114,17 +1147,6 @@ impl MenuBar {
                 height,
                 px(if card { 22.0 } else { PANEL_RADIUS }),
             )?;
-            if look.widgets.island_cover_tint && kind == Island::Music {
-                tint_panel(
-                    gfx,
-                    look,
-                    geometry.light,
-                    &content,
-                    Vector2::new(geometry.width, height),
-                    px(if card { 22.0 } else { PANEL_RADIUS }),
-                    track_cover_tint(look.track.as_ref(), geometry.light),
-                )?;
-            }
             match kind {
                 Island::Music => {
                     if let Some(track) = &look.track {
@@ -1335,13 +1357,4 @@ pub(super) fn animate_island_enter(
     visual.StartAnimation(h!("Offset.Y"), &slide)?;
     visual.StartAnimation(h!("Opacity"), &fade)?;
     Ok(())
-}
-
-fn track_cover_tint(track: Option<&super::Track>, light: bool) -> [u8; 3] {
-    let artwork = track.and_then(|track| track.artwork.as_deref());
-    let fallback = track.map(|track| {
-        let palette = crate::gfx::media::cover_palette_index(track_title(track), &track.artist);
-        crate::gfx::media::cover_palette_color(palette)
-    });
-    tint_of(artwork, fallback, light)
 }

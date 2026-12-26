@@ -248,14 +248,9 @@ impl Theme {
         }
     }
 
-    /// Deep dark obsidian surface matching the Dynamic Island pill, for the
-    /// media and AI usage popups when `menu_bar_island_dark_popups` is enabled.
+    /// The pitch-black surface of the notch's popups.
     pub(crate) fn for_island_dark(glass: Glass) -> Self {
-        let tint = if glass.is_translucent() {
-            rgba(7, 9, 13, 242)
-        } else {
-            rgba(10, 12, 17, 255)
-        };
+        let tint = rgba(0, 0, 0, 255);
         Self {
             light: false,
             glass,
@@ -1474,9 +1469,43 @@ pub struct Scene {
     /// The dock glass's looping sweep; stopped whenever the dock is hidden or Windows
     /// animations are off.
     shimmer: Option<Shimmer>,
+    /// The plate as last placed, in window pixels; empty while off screen.
+    placed: Cell<[f32; 4]>,
+    /// What the glass under the plate was last told.
+    glass_options: Cell<Option<rf_glass::GlassOptions>>,
+}
+
+/// Where the Dock's plate is, for the glass drawn under it.
+pub(crate) struct Plate {
+    pub(crate) shape: [f32; 4],
+    pub(crate) radius: f32,
+    pub(crate) dark: bool,
 }
 
 impl Scene {
+    /// `None` where the theme has no see-through surface to put glass in.
+    pub(crate) fn plate(&self) -> Option<Plate> {
+        let theme = self.attention_theme;
+        theme.has_backdrop().then(|| Plate {
+            shape: self.placed.get(),
+            radius: self.height * 0.36,
+            dark: !theme.light,
+        })
+    }
+
+    /// Shows or hides the Dock's own shadow, material and rim.
+    pub(crate) fn set_plate_painted(&self, painted: bool) -> Result<()> {
+        for frame in &self.frames {
+            frame.SetOpacity(if painted { 1.0 } else { 0.0 })?;
+        }
+        Ok(())
+    }
+
+    /// Whether `options` are news to the glass; they are remembered.
+    pub(crate) fn glass_changed(&self, options: rf_glass::GlassOptions) -> bool {
+        self.glass_options.replace(Some(options)) != Some(options)
+    }
+
     /// Turns the dock shimmer on or off (the Dock Shimmer Effect setting). It takes effect on
     /// the next `apply` or `set_shimmer_visible`.
     pub fn set_shimmer_enabled(&self, enabled: bool) {
@@ -1647,6 +1676,8 @@ impl Scene {
             labels,
             remove_label,
             shimmer,
+            placed: Cell::new([0.0; 4]),
+            glass_options: Cell::new(None),
         })
     }
 
@@ -1833,6 +1864,11 @@ impl Scene {
         });
         let size = v2(plate.width, plate.height);
         let offset = v3(plate.x, plate.y);
+        self.placed.set(if visible {
+            [offset.X + slide_x, offset.Y + slide_y, size.X, size.Y]
+        } else {
+            [0.0; 4]
+        });
         for frame in &self.frames {
             frame.SetSize(size)?;
             frame.SetOffset(offset)?;

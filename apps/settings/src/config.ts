@@ -128,7 +128,7 @@ export const SEARCH_LIMITS = {
 } as const;
 
 /** Mirrors `muelle_config::MenuBarIcon`. */
-export type MenuBarIcon = "ring" | "windows" | "macos" | "custom";
+export type MenuBarIcon = "ring" | "wave" | "macos" | "custom";
 /** Why a picture was refused: `muelle_shell::menu_icon::Problem` codes. */
 export type IconProblem = "format" | "size" | "square" | "dimensions" | "save";
 
@@ -246,9 +246,6 @@ export interface Config {
   menuBarPlayerStyle?: PlayerStyle;
   /** The notch grows as one piece with its panel; off by default. */
   menuBarIslandMerged?: boolean;
-  menuBarIslandCoverTint?: boolean;
-  /** Media and AI usage popups use the island's deep dark surface; on by default. */
-  menuBarIslandDarkPopups?: boolean;
   /** Claude Code notices in the bar; off by default, installs its hooks. */
   menuBarIslandAiNotices?: boolean;
   showIndicators: boolean;
@@ -257,6 +254,8 @@ export interface Config {
   separatePinned?: boolean;
   bounceOnOpen: boolean;
   dockShimmer?: boolean;
+  /** The Dock bends and frosts what is behind it; on by default. */
+  dockHyperglass?: boolean;
   mascot: boolean;
   mascotCharacter?: MascotCharacter;
   mascotAlwaysVisible?: boolean;

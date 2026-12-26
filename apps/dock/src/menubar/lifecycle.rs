@@ -257,6 +257,8 @@ impl MenuBar {
             held: None,
             picture: None,
             icon_center: None,
+            magnifiable: Vec::new(),
+            magnify_x: None,
             status_tip: None,
             _network: primary
                 .then(|| NetworkWatch::new(hwnd.0 as isize, STATUS_CHANGED))

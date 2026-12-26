@@ -216,12 +216,6 @@ pub struct Config {
     pub menu_bar_clock_size: u8,
     /// The notch grows into its popup, as one piece.
     pub menu_bar_island_merged: bool,
-    /// The grown notch takes the colour of what is playing, as a solid shape,
-    /// instead of the theme's material.
-    pub menu_bar_island_cover_tint: bool,
-    /// Media and AI usage popups use the same deep dark surface and light ink
-    /// as the island itself, regardless of the active Muelle theme.
-    pub menu_bar_island_dark_popups: bool,
     /// Claude Code notices (finished, permission request) in the menu bar;
     /// installs hooks in Claude Code's settings.
     pub menu_bar_island_ai_notices: bool,
@@ -262,6 +256,9 @@ pub struct Config {
     pub bounce_on_open: bool,
     /// The soft highlight that sweeps across the Dock's glass. On by default.
     pub dock_shimmer: bool,
+    /// The Dock is HyperGlass: it bends and frosts the live screen behind it,
+    /// where the theme is see-through and the graphics card can.
+    pub dock_hyperglass: bool,
     /// The mascot comes out for moments worth it (an AI plan resetting or
     /// running out, the charger, energy saver).
     pub mascot: bool,
@@ -581,13 +578,11 @@ impl Default for Config {
             menu_bar_clock_format: ClockFormat::Full,
             menu_bar_clock_size: 13,
             menu_bar_island_merged: false,
-            menu_bar_island_cover_tint: false,
-            menu_bar_island_dark_popups: true,
             menu_bar_island_ai_notices: false,
             menu_bar_clock_target: None,
             menu_bar_circle: true,
             menu_bar_circle_menu: true,
-            menu_bar_icon: MenuBarIcon::Windows,
+            menu_bar_icon: MenuBarIcon::Wave,
             menu_bar_icon_file: None,
             accessory_battery: false,
             weather: true,
@@ -605,6 +600,7 @@ impl Default for Config {
             separate_pinned: true,
             bounce_on_open: true,
             dock_shimmer: true,
+            dock_hyperglass: true,
             mascot: true,
             mascot_character: MascotCharacter::Santa,
             mascot_always_visible: true,

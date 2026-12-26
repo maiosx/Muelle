@@ -341,6 +341,7 @@ impl App {
         }
         let edge = self.position_on(monitor.screen);
         let key = StageKey {
+            hyperglass: super::hyperglass::enabled(),
             edge_gap: self.config.dock_edge_gap,
             window_gap: self.config.dock_window_gap,
             screen: monitor.screen,
@@ -887,6 +888,7 @@ impl App {
             snap: at_rest,
             visible: on_screen,
         })?;
+        super::hyperglass::sync(self.visual, &stage.scene)?;
 
         let visible = !self.fullscreen;
         let window_width = (stage.window_zone.right - stage.window_zone.left) as f32;

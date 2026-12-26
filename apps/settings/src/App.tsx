@@ -409,7 +409,7 @@ export function App() {
       })
       .catch((code) => setIconProblem(ICON_PROBLEMS.find((problem) => problem === code) ?? "save"));
   };
-  const menuIcon = config.menuBarIcon ?? "windows";
+  const menuIcon = config.menuBarIcon ?? "wave";
   const iconShown = config.menuBarCircle ?? true;
   const ownMenuBarTheme = config.menuBarAppearance != null;
   // The island needs the menu bar and something to put in it.
@@ -800,6 +800,13 @@ export function App() {
                     onChange={(bounceOnOpen) => update({ bounceOnOpen })}
                   />
                 </Row>
+                <Row icon={<SettingIcon name="shimmer" />} label={t.dockHyperglass} hint={t.dockHyperglassHint}>
+                  <Toggle
+                    label={t.dockHyperglass}
+                    checked={config.dockHyperglass ?? true}
+                    onChange={(dockHyperglass) => update({ dockHyperglass })}
+                  />
+                </Row>
                 <Row icon={<SettingIcon name="shimmer" />} label={t.dockShimmer} hint={t.dockShimmerHint}>
                   <Toggle
                     label={t.dockShimmer}
@@ -1127,7 +1134,7 @@ export function App() {
                         value={menuIcon}
                         options={[
                           { value: "ring", label: t.menuBarIconRing, preview: <MenuIconPreview icon="ring" /> },
-                          { value: "windows", label: t.menuBarIconWindows, preview: <MenuIconPreview icon="windows" /> },
+                          { value: "wave", label: t.menuBarIconWave, preview: <MenuIconPreview icon="wave" /> },
                           { value: "macos", label: t.menuBarIconMacos, preview: <MenuIconPreview icon="macos" /> },
                           { value: "custom", label: t.menuBarIconCustom, preview: <MenuIconPreview icon="custom" picture={iconPreview} /> },
                         ]}
@@ -1263,28 +1270,6 @@ export function App() {
                       label={t.menuBarIslandMerged}
                       checked={config.menuBarIslandMerged ?? false}
                       onChange={(menuBarIslandMerged) => update({ menuBarIslandMerged })}
-                    />
-                  </SubRow>
-                  <SubRow
-                    label={t.menuBarIslandCoverTint}
-                    hint={t.menuBarIslandCoverTintHint}
-                    open={islandShown}
-                  >
-                    <Toggle
-                      label={t.menuBarIslandCoverTint}
-                      checked={config.menuBarIslandCoverTint ?? false}
-                      onChange={(menuBarIslandCoverTint) => update({ menuBarIslandCoverTint })}
-                    />
-                  </SubRow>
-                  <SubRow
-                    label={t.menuBarIslandDarkPopups}
-                    hint={t.menuBarIslandDarkPopupsHint}
-                    open={islandShown || usageSeparate}
-                  >
-                    <Toggle
-                      label={t.menuBarIslandDarkPopups}
-                      checked={config.menuBarIslandDarkPopups ?? true}
-                      onChange={(menuBarIslandDarkPopups) => update({ menuBarIslandDarkPopups })}
                     />
                   </SubRow>
                   <SubRow label={t.menuBarPlayerStyle} stacked open={playerShown}>

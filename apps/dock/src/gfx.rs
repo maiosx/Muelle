@@ -181,6 +181,17 @@ pub struct Gfx {
     _d2d: ID2D1Device,
     dwrite: IDWriteFactory,
     on_error: Option<fn(&anyhow::Error)>,
+    /// Pixels drawn per pixel of layout; see `Gfx::oversample`.
+    density: std::cell::Cell<f32>,
+}
+
+/// Ends `Gfx::oversample` when dropped.
+pub(crate) struct Oversample<'a>(&'a std::cell::Cell<f32>);
+
+impl Drop for Oversample<'_> {
+    fn drop(&mut self) {
+        self.0.set(1.0);
+    }
 }
 
 impl Gfx {
@@ -239,6 +250,7 @@ impl Gfx {
                     .context("inicio gráfico: crear DirectWrite")?
             },
             on_error: None,
+            density: std::cell::Cell::new(1.0),
         })
     }
 
@@ -267,6 +279,13 @@ impl Gfx {
         Ok(self.compositor.CreateSurfaceBrushWithSurface(&surface)?)
     }
 
+    /// Until the guard drops, surfaces hold `density` times the pixels, so
+    /// their visuals stay sharp when scaled up.
+    pub(crate) fn oversample(&self, density: f32) -> Oversample<'_> {
+        self.density.set(density);
+        Oversample(&self.density)
+    }
+
     fn draw_surface(
         &self,
         width: u32,
@@ -287,10 +306,11 @@ impl Gfx {
         height: u32,
         paint: impl FnOnce(&ID2D1DeviceContext) -> Result<()>,
     ) -> Result<CompositionDrawingSurface> {
+        let density = self.density.get();
         let surface = self.graphics.CreateDrawingSurface(
             Size {
-                Width: width as f32,
-                Height: height as f32,
+                Width: width as f32 * density,
+                Height: height as f32 * density,
             },
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             DirectXAlphaMode::Premultiplied,
@@ -302,8 +322,12 @@ impl Gfx {
             let mut offset = POINT::default();
             let dc: ID2D1DeviceContext = interop.BeginDraw(None, &mut offset)?;
             // The surface may be part of an atlas, so draw at the specified offset.
-            dc.SetDpi(96.0, 96.0);
-            dc.SetTransform(&Matrix3x2::translation(offset.x as f32, offset.y as f32));
+            // Painting stays in layout pixels; the DPI adds the density.
+            dc.SetDpi(96.0 * density, 96.0 * density);
+            dc.SetTransform(&Matrix3x2::translation(
+                offset.x as f32 / density,
+                offset.y as f32 / density,
+            ));
             dc.Clear(Some(&TRANSPARENT));
             let painted = paint(&dc);
             interop.EndDraw()?;

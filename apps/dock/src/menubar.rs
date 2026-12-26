@@ -25,6 +25,7 @@ mod game_overlay;
 mod island;
 mod keyboard;
 mod lifecycle;
+mod magnify;
 mod merged;
 mod music_visualizer;
 mod notice;
@@ -107,8 +108,7 @@ const CIRCLE_LINE: f32 = 1.5;
 const CIRCLE_GAP: f32 = 17.0;
 /// The other looks' sizes: Windows' squares, with the room between them, and
 /// the user's picture.
-const SQUARES: f32 = 13.0;
-const SQUARES_GAP: f32 = 1.0;
+const WAVE: f32 = 16.0;
 const MACOS: f32 = 15.0;
 const PICTURE: f32 = 16.0;
 /// Pixels read from the user's picture, enough for any scale.
@@ -313,10 +313,8 @@ pub struct MenuBarWidgets {
     /// Claude Code notices under the island.
     pub claude_notices: bool,
     pub island_merged: bool,
-    /// The grown notch in the cover's colour.
-    pub island_cover_tint: bool,
-    /// Media and AI usage popups use the same deep dark surface as the island.
-    pub island_dark_popups: bool,
+    /// Icons grow under the pointer, as the Dock's (`Config::magnification`).
+    pub magnification: bool,
 }
 
 impl Default for MenuBarWidgets {
@@ -324,6 +322,7 @@ impl Default for MenuBarWidgets {
         Self {
             island_style: IslandStyle::Notch,
             island_hover_expand: false,
+            magnification: false,
             music_visualizer: false,
             notifications: false,
             system_monitor: false,
@@ -347,8 +346,6 @@ impl Default for MenuBarWidgets {
             clock_size: 13,
             claude_notices: false,
             island_merged: false,
-            island_cover_tint: false,
-            island_dark_popups: false,
         }
     }
 }
@@ -427,7 +424,7 @@ struct AccessoryReading {
 const fn icon_side(icon: MenuBarIcon) -> f32 {
     match icon {
         MenuBarIcon::Ring => CIRCLE,
-        MenuBarIcon::Windows => SQUARES,
+        MenuBarIcon::Wave => WAVE,
         MenuBarIcon::Macos => MACOS,
         MenuBarIcon::Custom => PICTURE,
     }
@@ -470,6 +467,14 @@ fn accessory_readings(snapshot: &AccessorySnapshot) -> [Option<AccessoryReading>
 }
 
 impl Look {
+    /// This look as the notch and its popups wear it: pitch black whatever the
+    /// bar's theme or material, so always with light ink.
+    fn notch(&self) -> Look {
+        let mut look = self.clone();
+        look.light = false;
+        look.glass = appearance::Glass::Solid;
+        look
+    }
     fn popup_theme(&self) -> Theme {
         Theme::for_popup_look(appearance::Look {
             material: self.material,
@@ -477,18 +482,9 @@ impl Look {
             glass: self.glass,
         })
     }
-    /// Whether the media and AI usage popups use light-mode ink and controls.
-    pub(super) fn island_popup_light(&self) -> bool {
-        !self.widgets.island_dark_popups && self.light
-    }
-    /// Surface theme for the media and AI usage popups only (volume and notice
-    /// popups continue using [`Self::popup_theme`]).
+    /// Surface theme of the media and AI usage popups and the notices.
     pub(super) fn island_popup_theme(&self) -> Theme {
-        if self.widgets.island_dark_popups {
-            Theme::for_island_dark(self.glass)
-        } else {
-            self.popup_theme()
-        }
+        Theme::for_island_dark(appearance::Glass::Solid)
     }
     fn player_height(&self) -> f32 {
         match self.widgets.player_style {
@@ -859,6 +855,9 @@ pub struct MenuBar {
     picture: Option<(String, muelle_shell::icons::IconImage)>,
     /// The middle of the icon, in window pixels, while it shows.
     icon_center: Option<(f32, f32)>,
+    /// What grows or moves under the pointer, and where the pointer is.
+    magnifiable: Vec<magnify::Magnifiable>,
+    magnify_x: Option<f32>,
     /// Windows' tooltip of the battery, the speaker and the clock, made
     /// the first time the pointer rests on one.
     status_tip: Option<status_tip::StatusTip>,

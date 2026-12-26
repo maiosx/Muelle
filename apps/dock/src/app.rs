@@ -26,6 +26,7 @@ mod events;
 mod feedback;
 mod folders;
 mod groups;
+mod hyperglass;
 mod icon_tiles;
 mod input;
 mod lifecycle;
@@ -676,6 +677,8 @@ struct StageKey {
     /// backdrop brush made while Windows had transparency off stays black
     /// after it comes back, so its `glass` rebuilds the dock both ways.
     look: crate::appearance::Look,
+    /// HyperGlass under the plate (`Config::dock_hyperglass`).
+    hyperglass: bool,
     bin_full: bool,
     auto_hide: bool,
     smart_hide: bool,

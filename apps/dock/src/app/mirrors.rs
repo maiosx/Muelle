@@ -77,6 +77,7 @@ pub(super) struct DockMirror {
 impl Drop for DockMirror {
     fn drop(&mut self) {
         self.appbar = None;
+        rf_glass::detach(self.visual.0 as isize);
         // SAFETY: Both HWNDs are owned by this mirror on the UI thread.
         unsafe {
             let _ = DestroyWindow(self.input);
@@ -208,7 +209,9 @@ impl DockMirror {
             slide: self.slide.value,
             snap: at_rest,
             visible: on_screen,
-        })
+        })?;
+        super::hyperglass::sync(self.visual, &stage.scene)?;
+        Ok(())
     }
 }
 
@@ -285,6 +288,7 @@ impl App {
     fn refresh_dock_mirror(&mut self, index: usize, monitor: Monitor) -> Result<()> {
         let edge = self.position_on(monitor.screen);
         let key = StageKey {
+            hyperglass: super::hyperglass::enabled(),
             edge_gap: self.config.dock_edge_gap,
             window_gap: self.config.dock_window_gap,
             screen: monitor.screen,

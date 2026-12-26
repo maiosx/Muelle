@@ -237,8 +237,11 @@ export function TintSwatches({ value, auto, custom, onChange }: {
   </span>;
 }
 
+/** The alpha of the menu bar's wave. */
+const WAVE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFS0lEQVR42u2bS4gcVRSGv1tdis9o4othQER8oAm+CMFBBQU3GkRFRyQbRRRh3AREXbgQFyJBMYjJQgfMxgcKoggaxFEhD+IrWQQDkXHExCQaUdRJdNDp6uPinsuclJWZqu7qmaqePlD0u+r+//3PqXPOve1EhMVsEYvc+gT0CVjkFnf5/C71WnqdAKeqckBLj7TiIiWiVQVCXEm3QQc0gGbq/ROAk/T530CS+ryR8V7tCLAgTgFuAm4GrgYGgdN0pv8E9gFfAB8D240Cogy11IKAAP4MYAR4ELgw5293ARuBTUpEGWpwheONiLRzOBFp6PM7RGRCZiwRkWkRaerzlh6Jvjetr4NtFZEr9VxxzutHev1Yj4aOKet74TtR1rk6Bf+UATKtIPNaIEpE5KiIDM9CgjOA5xpfbMaXRcgxRLTjArEGu+eBR1W2roOcIlH5A6wB3tTXLfOYjg+DwKXAZfp4PnAusAQ4UeU/BfwKjKu7fQZ897+4VXD2A7Nrzay3pHNL9PhXRIYyrjsoIneLyEYR+VpEJtu4xpSIvCsiq4waCikgsHaNRnJ7zy/DghImgKuAs4HbgNXAkM6uNasMN0viJamcpwk8DqwHGkUICAnMVuC6lHTLMlEQe1Xmp6cIEkO6a+PcYcwOeADYlJeAMPu3Ah90CXyahDBbZSstqOYPYEXRVPjheUhfQxrtulSrRDqBy4DhOOeAEuAc4MYOI36VqlQBhqICg1mpgahVohwXrATQY1mU88sAy1M+VGcLbjxZRGoDPdgP2VuEgJN7sBO2pQgBUz0CPrjwOLCtCAEHeogAB7wBTEUFAsaeHmikhkzyCDAKuKiAZHYCv5uUuI6W6PhfBA4CUV4FNIDfgDFzojpKvwH8ADwX2nBF5fxKTd1AjO+PAJP6XKIC0olVAWMmn66T9GPgJWCzbYjkJSB0gW4HVphgUifwnwOPmS6TT3NzlMMB/P3Aq0E6NakHQtl+CLgW+JFUCz7KCf4RZtrXdSmGWorvL+BOBd9I1zJRTvAb6Lz5uRDJTgLcA3zJcdYdohyy32Dun65G4FvAvcCHiiczaGfFgAB+NfB+qn6ui883Ffw7Bg95CAgyuQLYxsy6XlQj8EdV9pvnAp8mIIBcgm97X0J3m59lWlPB/gTcBezIAz4dA4LfvKzgmzUALwb8LuCGIuAtAUH696l8wknrUNfHwNv4ZfkJsvcpzOoCobo7D/gGWFqDfD+4pgBPAs+aMRfqWcZG+k8DZ1V89sWktvvw+xHGOHbbTSFzIuLwK6y7mVk2chWedfAryGuBX+hwY0VgbgS/n6eKaW7L1PKH8Wt6a8oAHxSwVNtdAxUrcqzcAd7Cr+ruNxPXcWcqwm9oGqjY7Ie6I8Z3b4c1s9tvCppS2nKx3juFavT5gp838I3L9fidKEfMXanURkwMXLzAgU+Mjweffg14RmcfurifMAZOrQhwtHhZB3xlxpfQxfZbjO/2zqcLhKgem6ztPeAFTWMxSU6z24OJ8Fte3DzMdmK6NDF+h8YosEqD3A5m9hInzNMqtBORAU2Bzyw5BbaR2hZVe9THX9c2lb3mvC+9h3L4IXzPP72RqB2flozfHwY+0gzuE2A6JfUF23MQ/HAUvyNrnUk8kjkSIzFldMM8BjsAbFH//lRjjb1uiwqsLQQFhCpqJfAEcEsbd4dD6krbFfhOvX+TcoNK/E8gqyNk77UXANcDlwMXaakcNkj8g9/6/jN+nW0c+Bb4Hr/kRNVBH4+AMoJR5f4RUpSANBBMjiCpz11GxK/dsrnr/3N0kVufgD4BfQIWt/0HEFkRAkIcdikAAAAASUVORK5CYII=";
+
 /** The left end of the menu bar with one look of the icon. */
-export function MenuIconPreview({ icon, picture }: { icon: "ring" | "windows" | "macos" | "custom"; picture?: string | null }) {
+export function MenuIconPreview({ icon, picture }: { icon: "ring" | "wave" | "macos" | "custom"; picture?: string | null }) {
   return <span className="preview-menu-icon">
     {icon === "custom" && picture ? <img src={picture} alt="" /> : icon === "macos" ? (
       <svg viewBox="0 0 26 26" fill="currentColor" aria-hidden="true">
@@ -247,7 +250,12 @@ export function MenuIconPreview({ icon, picture }: { icon: "ring" | "windows" | 
     ) : (
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         {icon === "ring" ? <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : null}
-        {icon === "windows" ? <path d="M2 2h5.5v5.5H2zM8.5 2H14v5.5H8.5zM2 8.5h5.5V14H2zM8.5 8.5H14V14H8.5z" /> : null}
+        {icon === "wave" ? (
+          <>
+            <mask id="menu-wave"><image href={WAVE} width="16" height="16" /></mask>
+            <rect width="16" height="16" mask="url(#menu-wave)" />
+          </>
+        ) : null}
         {icon === "custom" ? <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /> : null}
       </svg>
     )}
