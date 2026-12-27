@@ -6,7 +6,8 @@
 
 </div>
 
-<img width="1280" height="719" alt="newest photo" src="https://github.com/user-attachments/assets/d26bfdb5-5e35-4b37-ac24-47d32d822c43" />
+<img width="1280" height="719" alt="Preview" src="https://github.com/user-attachments/assets/93c842c5-4d5b-4c63-9429-aae21191d4f9" />
+
 
 ## Features
 
