@@ -11,7 +11,7 @@
 
 ## Features
 
-- Smart HyperGlass dock enabled by default, shimmer effect on standard docks that automatically turns off when gaming or watching a movie
+- Smart HyperGlass dock and menu bar enabled by default, shimmer effect on standard docks that automatically turns off when gaming or watching a movie
 - PC Connected Battery Statuses for your bluetooth devices on your Android Devices on the same wifi network using a 16 digit token, turn it off by disabling accessory batteries on the menu bar
 - Spotlight Batch renaming with Control + Enter for Preview on the Plus button
 - Pure black notch and pill shape on menu bar, not a gradient.
@@ -19,9 +19,13 @@
 - Battery Statuses in-game as a pill on the top right corner (turn it off by disabling the accessory batteries menu bar widget)
 - All the features in Muelle up to version 0.1.43
 
-## Installation
+## Post Installation Recommendations
 
-Download from Releases.
+Download [Windhawk](https://windhawk.net/) and enable Windows 11 Notification Center Styler and under it's settings change it to Translucent Shell
+
+This makes the interface match the hyper glass a bit more.
+
+Optionally also download [Open Glass](https://github.com/ALTaleX531/OpenGlass) and under caption, active text color overrides change it to white to get transparent windows
 
 ## Privacy
 Muelle collects no data, has no telemetry and never sends anything to the
