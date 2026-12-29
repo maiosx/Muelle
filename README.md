@@ -11,7 +11,7 @@
 
 ## Features
 
-- HyperGlass dock enabled by default, shimmer effect on standard docks
+- Smart HyperGlass dock enabled by default, shimmer effect on standard docks that automatically turns off when gaming or watching a movie
 - PC Connected Battery Statuses for your bluetooth devices on your Android Devices on the same wifi network using a 16 digit token, turn it off by disabling accessory batteries on the menu bar
 - Spotlight Batch renaming with Control + Enter for Preview on the Plus button
 - Pure black notch and pill shape on menu bar, not a gradient.
