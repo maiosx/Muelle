@@ -18,6 +18,7 @@
 - Magnify on menu bar icons and dock
 - Battery Statuses in-game as a pill on the top right corner (turn it off by disabling the accessory batteries menu bar widget)
 - All the features in Muelle up to version 0.1.43
+- The updater in Muelle Wave Edition checks for updates in my repository instead of Muelle's so it has less frequent updates.
 
 ## Post Installation Recommendations
 
