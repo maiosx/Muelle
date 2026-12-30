@@ -26,13 +26,6 @@ Install Windhawk and enable Windows 11 Notification Center Styler
 Under Settings - Theme Change to Translucent Shell
 Install Open Glass
 
-
-Muelle then keeps itself up to date.
-
-
-
-
-
 ## Privacy
 
 Muelle collects no data and has no telemetry. The only thing it can send to
