@@ -24,6 +24,7 @@ HyperGlass for the menubar and dock
 Install Windhawk and enable Windows 11 Notification Center Styler
 
 Under Settings - Theme Change to Translucent Shell
+
 Install Open Glass
 
 ## Privacy
